@@ -1,4 +1,5 @@
 // Purpose: Internal request decoding for BrokerPipeServer.cpp.
+// Approach: Provides implementation helpers included by the owning translation unit to keep the related flow grouped.
 //
 // Inclusion contract:
 // - Included exactly once after the broker's private replay and authorization helpers.
@@ -12,6 +13,7 @@ struct DecodedBrokerRequest
 	xucrun::broker::CredentialCaptureCommitRequest credentialCaptureCommit;
 	xucrun::broker::HealthRequest health;
 	xucrun::broker::LaunchRequest launch;
+	xucrun::broker::SystemLaunchRequest systemLaunch;
 	xucrun::broker::CredentialMetadataRequest credentialMetadata;
 	xucrun::broker::SessionTestRequest sessionTest;
 	xucrun::broker::CredentialStoreTestRequest credentialStoreTest;
@@ -204,6 +206,11 @@ bool DecodeBrokerRequest(std::span<const std::uint8_t> frame,
 		decoded.kind = BrokerRequestKind::Backup;
 		return true;
 	}
+	if (xucrun::broker::DeserializeSystemLaunchRequest(frame, decoded.systemLaunch))
+	{
+		decoded.kind = BrokerRequestKind::SystemLaunch;
+		return true;
+	}
 	return false;
 }
 
@@ -245,6 +252,7 @@ std::uint64_t GetBrokerRequestId(const DecodedBrokerRequest& decoded)
 	case BrokerRequestKind::AdministrativeDelete:
 		return decoded.administrativeDelete.requestId;
 	case BrokerRequestKind::Backup: return decoded.backup.requestId;
+	case BrokerRequestKind::SystemLaunch: return decoded.systemLaunch.requestId;
 	default: return 0;
 	}
 }
@@ -293,6 +301,7 @@ bool UsesGeneralClientAuditLog(BrokerRequestKind kind)
 	case BrokerRequestKind::TrackedProcessList:
 	case BrokerRequestKind::TrackedProcessRegistration:
 	case BrokerRequestKind::BrokerStop:
+	case BrokerRequestKind::SystemLaunch:
 		return true;
 	default:
 		return false;

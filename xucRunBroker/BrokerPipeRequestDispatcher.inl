@@ -1,4 +1,5 @@
 // Purpose: Internal typed request dispatch for BrokerPipeServer.cpp.
+// Approach: Provides implementation helpers included by the owning translation unit to keep the related flow grouped.
 //
 // Inclusion contract:
 // - Included after BrokerPipeRequestDecoder.inl and all request handlers.
@@ -36,6 +37,11 @@ bool DispatchBrokerRequest(DecodedBrokerRequest& decoded,
 	case BrokerRequestKind::Backup:
 		HandleBackupRequest(pipe, stopEvent, clientProcess,
 			imageIdentity, decoded.backup, transferred);
+		break;
+	case BrokerRequestKind::SystemLaunch:
+		HandleSystemLaunchRequest(pipe, stopEvent, clientProcess,
+			clientSessionId, clientIntegrityRid, imageIdentity, clientSid,
+			decoded.systemLaunch, log, transferred);
 		break;
 	case BrokerRequestKind::Health:
 		HandleHealthRequest(pipe, stopEvent, decoded.health,
@@ -112,7 +118,8 @@ bool DispatchBrokerRequest(DecodedBrokerRequest& decoded,
 	case BrokerRequestKind::ApprovalChallenge:
 		HandleApprovalChallengeRequest(pipe, stopEvent, clientProcess,
 			clientProcessId, imageIdentity, clientSid, clientLogonSid,
-			clientSessionId, decoded.approvalChallenge, pendingApprovalChallenges,
+			clientSessionId, clientIntegrityRid, decoded.approvalChallenge,
+			pendingApprovalChallenges,
 			pendingCredentialCaptureChallenges, log, transferred);
 		break;
 	case BrokerRequestKind::CredentialDelete:

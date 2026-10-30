@@ -1,3 +1,7 @@
+<!--
+Purpose: Explains how users install xucRun in English.
+Approach: Walks through package verification, installer choices, and post-install checks.
+-->
 # Installing xucRun
 
 **Language:** [Deutsch](../de/INSTALLATION.md) | English
@@ -23,14 +27,14 @@ The recommended installation method is to double-click:
 xucRun-Installer-<Version>-x64.exe
 ```
 
-For version 0.9.0.2, for example, the file is named
-`xucRun-Installer-0.9.0.2-x64.exe`. Package creation derives the name automatically from the
+For version 0.9.0.3, for example, the file is named
+`xucRun-Installer-0.9.0.3-x64.exe`. Package creation derives the name automatically from the
 product version of the file that is still built internally as `Installer.exe`.
 
 Display the local SHA-256 checksum, for example, with:
 
 ```powershell
-Get-FileHash .\xucRun-Installer-0.9.0.2-x64.exe -Algorithm SHA256
+Get-FileHash .\xucRun-Installer-0.9.0.3-x64.exe -Algorithm SHA256
 ```
 
 The complete hash must match the entry for that file in `SHA256SUMS.txt` from the corresponding

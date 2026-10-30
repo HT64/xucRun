@@ -1,4 +1,5 @@
 // Purpose: Declares language selection, resource loading, and localized string lookup.
+// Approach: Exposes the declarations, constants, and types consumed by the components that provide this behavior.
 #pragma once
 
 #include <Windows.h>
@@ -129,6 +130,8 @@ namespace xucrun::localization
 		ApprovalProcessLimitReached = IDS_APPROVAL_PROCESS_LIMIT_REACHED,
 		ApprovalCrossAccountUacUnavailable =
 			IDS_APPROVAL_CROSS_ACCOUNT_UAC_UNAVAILABLE,
+		SystemAdminRequired = IDS_SYSTEM_ADMIN_REQUIRED,
+		SystemLaunchFailed = IDS_SYSTEM_LAUNCH_FAILED,
 		ResetTitle = IDS_RESET_TITLE,
 		ResetHeader = IDS_RESET_HEADER,
 		ResetSelectionHint = IDS_RESET_SELECTION_HINT,
@@ -350,6 +353,8 @@ namespace xucrun::localization
 
 	bool Initialize(std::wstring& errorMessage,
 		Component component = Component::Core);
+	bool CheckConfiguredLanguageChange(
+		bool& changeRequired, std::wstring& errorMessage);
 	bool ValidateLanguageResourceForSwitch(
 		const wchar_t* language, DWORD& windowsError);
 	bool UsesGermanResources();

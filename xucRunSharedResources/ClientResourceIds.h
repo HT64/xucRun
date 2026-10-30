@@ -1,4 +1,5 @@
 // Purpose: Defines the stable resource identifiers of the xucRun Windows application.
+// Approach: Exposes the declarations, constants, and types consumed by the components that provide this behavior.
 // In particular, links the application icon to the resource script.
 #ifndef XUCRUN_RESOURCE_H
 #define XUCRUN_RESOURCE_H
@@ -328,6 +329,8 @@
 #define IDS_SHOW_APPROVALS_DELETE_SELECTED_CONFIRM 1449
 #define IDS_SHOW_APPROVALS_DELETE_FAILED 1450
 #define IDS_APPROVAL_CROSS_ACCOUNT_UAC_UNAVAILABLE 1451
-#define IDS_LAST_LOCALIZED_STRING 1451
+#define IDS_SYSTEM_ADMIN_REQUIRED 1453
+#define IDS_SYSTEM_LAUNCH_FAILED 1454
+#define IDS_LAST_LOCALIZED_STRING 1454
 
 #endif

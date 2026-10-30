@@ -8,6 +8,25 @@ aufgeführt.
 
 ## [Unveröffentlicht]
 
+## [0.9.0.3] - 2026-10-29
+
+### Hinzugefügt
+
+- `/system [<Anwendung> [Argumente...]]` startet eine lokale Anwendung als `LocalSystem` in der
+  interaktiven Sitzung des Aufrufers.
+- Der parameterlose `/system`-Aufruf ersetzt die aktuelle Shell. Der Ersatz übernimmt das
+  Arbeitsverzeichnis und schließt die bisherige Shell erst nach erfolgreichem Start der neuen
+  Shell.
+
+### Sicherheit
+
+- Jeder `/system`-Start erfordert eine separate, nicht speicherbare Bestätigung im signierten
+  xucRun-Freigabehelper auf dem geschützten privaten Desktop. Die Bestätigung zeigt die genaue
+  Programmdatei, alle Argumente und das Arbeitsverzeichnis und ist an eine kurzlebige
+  Einmal-Challenge gebunden.
+- Der Broker sperrt und validiert die aufgelöste Programmdatei und ihren Pfad erneut und hält die
+  Sperren, bis der `LocalSystem`-Prozess erzeugt wurde.
+
 ## [0.9.0.2] - 2026-10-23
 
 ### Hinweis
@@ -17,5 +36,6 @@ aufgeführt.
   Der grafische Installer prüft diese Voraussetzung und bietet bei Bedarf den offiziellen
   Microsoft-Download an.
 
-[Unveröffentlicht]: https://github.com/HT64/xucRun/compare/v0.9.0.2...HEAD
+[Unveröffentlicht]: https://github.com/HT64/xucRun/compare/v0.9.0.3...HEAD
+[0.9.0.3]: https://github.com/HT64/xucRun/releases/tag/v0.9.0.3
 [0.9.0.2]: https://github.com/HT64/xucRun/releases/tag/v0.9.0.2

@@ -1,4 +1,5 @@
 // Purpose: Provides the client API for authenticated requests to the broker service.
+// Approach: Exposes the declarations, constants, and types consumed by the components that provide this behavior.
 // Encapsulates health, start, credential, approval, and process contracts.
 #pragma once
 
@@ -47,6 +48,13 @@ namespace xucrun::broker
 		PipeLaunchStatus status = PipeLaunchStatus::Unavailable;
 		std::uint32_t windowsError = 0;
 		LaunchResult result;
+	};
+
+	struct PipeSystemLaunchResponse
+	{
+		PipeLaunchStatus status = PipeLaunchStatus::Unavailable;
+		std::uint32_t windowsError = 0;
+		SystemLaunchResult result;
 	};
 
 	enum class PipeCredentialMetadataStatus : std::uint8_t
@@ -301,6 +309,9 @@ namespace xucrun::broker
 	PipeHealthCheck QueryBrokerPipeHealth(std::uint32_t timeoutMilliseconds = 3000);
 	PipeLaunchResponse SubmitBrokerLaunchRequest(
 		const LaunchRequest& request,
+		std::uint32_t timeoutMilliseconds = DefaultBrokerRequestTimeoutMilliseconds);
+	PipeSystemLaunchResponse SubmitSystemLaunchRequest(
+		const SystemLaunchRequest& request,
 		std::uint32_t timeoutMilliseconds = DefaultBrokerRequestTimeoutMilliseconds);
 	PipeCredentialMetadataResponse SubmitCredentialMetadataRequest(
 		const CredentialMetadataRequest& request,

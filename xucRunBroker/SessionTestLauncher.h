@@ -1,4 +1,5 @@
 // Purpose: Declares controlled process launches and secure-desktop hosts in the client session.
+// Approach: Exposes the declarations, constants, and types consumed by the components that provide this behavior.
 // Covers diagnostic starts, interactive object access, and sensitive helper UI.
 #pragma once
 
@@ -15,6 +16,16 @@ bool LaunchSessionTestProcess(
 	DWORD sessionId,
 	const std::wstring& expectedUserSid,
 	DWORD& processId,
+	DWORD& error,
+	std::wstring& failedStage);
+
+bool LaunchSystemProcess(
+	DWORD sessionId,
+	const std::wstring& executablePath,
+	const std::wstring& argumentTail,
+	const std::wstring& workingDirectory,
+	DWORD& processId,
+	std::wstring& effectiveWorkingDirectory,
 	DWORD& error,
 	std::wstring& failedStage);
 
