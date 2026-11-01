@@ -11,6 +11,7 @@
 
 #include "AccountIdentity.h"
 #include "ApprovalStore.h"
+#include "AuthenticodeTrust.h"
 #include "AuthenticityMarkerStore.h"
 #include "BrokerPipeClient.h"
 #include "BrokerSerialization.h"
@@ -48,6 +49,56 @@ namespace
 		L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x00100183;;;AU)S:(ML;;NW;;;ME)";
 	constexpr DWORD ClientIoTimeoutMilliseconds = 5000;
 	constexpr std::size_t MaximumPendingApprovalChallenges = 64;
+
+	xucrun::broker::AuthenticodeSignatureKind ToBrokerSignatureKind(
+		xucrun::authenticode::SignatureKind kind)
+	{
+		switch (kind)
+		{
+		case xucrun::authenticode::SignatureKind::Embedded:
+			return xucrun::broker::AuthenticodeSignatureKind::Embedded;
+		case xucrun::authenticode::SignatureKind::Catalog:
+			return xucrun::broker::AuthenticodeSignatureKind::Catalog;
+		default:
+			return xucrun::broker::AuthenticodeSignatureKind::None;
+		}
+	}
+
+	xucrun::broker::ApprovalSignatureDetails GetSignatureDetails(
+		const ClientImageIdentity& identity)
+	{
+		xucrun::broker::ApprovalSignatureDetails details;
+		details.kind = ToBrokerSignatureKind(identity.signatureKind);
+		details.signerSubject = identity.signerSubject;
+		details.issuerSubject = identity.issuerSubject;
+		details.timestampSignerSubject = identity.timestampSignerSubject;
+		if (identity.signerCertificateSha256.size() ==
+			details.certificateSha256.size())
+		{
+			std::copy(identity.signerCertificateSha256.begin(),
+				identity.signerCertificateSha256.end(),
+				details.certificateSha256.begin());
+		}
+		details.certificateValidFrom = identity.certificateValidFrom;
+		details.certificateValidUntil = identity.certificateValidUntil;
+		details.timestamp = identity.timestamp;
+		return details;
+	}
+
+	xucrun::broker::ApprovalSignatureDetails GetSignatureDetails(
+		const xucrun::authenticode::VerificationResult& trust)
+	{
+		xucrun::broker::ApprovalSignatureDetails details;
+		details.kind = ToBrokerSignatureKind(trust.signatureKind);
+		details.signerSubject = trust.signerSubject;
+		details.issuerSubject = trust.issuerSubject;
+		details.timestampSignerSubject = trust.timestampSignerSubject;
+		details.certificateSha256 = trust.signerCertificateSha256;
+		details.certificateValidFrom = trust.certificateValidFrom;
+		details.certificateValidUntil = trust.certificateValidUntil;
+		details.timestamp = trust.timestamp;
+		return details;
+	}
 	constexpr std::size_t MaximumPendingApprovalChallengesPerSid = 8;
 	constexpr std::size_t MaximumPendingApprovalChallengesPerSession = 16;
 	constexpr std::size_t MaximumPendingApprovalChallengesPerProcess = 4;
@@ -278,11 +329,15 @@ namespace
 		std::array<std::uint8_t, 32> executableSha256 = {};
 		LONG executableTrustStatus = TRUST_E_NOSIGNATURE;
 		bool executableSignatureTrusted = false;
+		xucrun::broker::ApprovalSignatureDetails executableSignatureDetails;
 		std::wstring argumentTail;
 		std::wstring workingDirectory;
 		std::array<std::uint8_t, 32> argumentHash = {};
 		std::wstring directScriptPath;
 		std::array<std::uint8_t, 32> directScriptSha256 = {};
+		LONG directScriptTrustStatus = TRUST_E_NOSIGNATURE;
+		bool directScriptSignatureTrusted = false;
+		xucrun::broker::ApprovalSignatureDetails directScriptSignatureDetails;
 		std::wstring scriptPath;
 		std::array<std::uint8_t, 32> scriptSha256 = {};
 		xucrun::broker::ElevationMode elevationMode =
@@ -307,6 +362,8 @@ namespace
 		bool helperDecisionRecorded = false;
 		xucrun::broker::ApprovalHelperDecisionRequest helperDecision;
 		xucrun::approval_store::ProgramUpdateInfo programUpdate;
+		std::uint32_t totalRelatedApprovalCount = 0;
+		std::vector<xucrun::broker::RelatedApprovalSummary> relatedApprovals;
 	};
 
 	struct PendingCredentialCaptureChallenge
@@ -355,6 +412,10 @@ namespace
 	{
 		result.directScriptPath = pending.directScriptPath;
 		result.directScriptSha256 = pending.scriptSha256;
+		result.directScriptTrustStatus = pending.directScriptTrustStatus;
+		result.directScriptSignatureTrusted = pending.directScriptSignatureTrusted;
+		result.directScriptSignatureDetails =
+			pending.directScriptSignatureDetails;
 	}
 
 	bool IsUniversalInterpreter(const std::wstring& executablePath)
@@ -1672,6 +1733,73 @@ namespace
 		return true;
 	}
 
+	std::uint8_t BuildRelatedApprovalMismatchFlags(
+		const xucrun::approval::BrokerApprovalValue& stored,
+		const xucrun::approval::BrokerApprovalValue& context)
+	{
+		std::uint8_t flags = 0;
+		const auto add = [&flags](xucrun::broker::RelatedApprovalMismatch mismatch) {
+			flags |= static_cast<std::uint8_t>(mismatch);
+		};
+		if (stored.programScope !=
+				xucrun::approval::BrokerApprovalProgramScope::General &&
+			stored.targetHash != context.targetHash)
+		{
+			add(xucrun::broker::RelatedApprovalMismatch::TargetHash);
+		}
+		if (stored.accountScope !=
+				xucrun::approval::BrokerApprovalAccountScope::AllAccounts &&
+			_wcsicmp(stored.targetAccountSid.c_str(),
+				context.targetAccountSid.c_str()) != 0)
+		{
+			add(xucrun::broker::RelatedApprovalMismatch::TargetAccount);
+		}
+		if (stored.elevationMode != context.elevationMode)
+			add(xucrun::broker::RelatedApprovalMismatch::ElevationMode);
+		if (stored.programScope ==
+			xucrun::approval::BrokerApprovalProgramScope::ExactInvocation)
+		{
+			if (stored.argumentHash != context.argumentHash)
+				add(xucrun::broker::RelatedApprovalMismatch::Arguments);
+			if (_wcsicmp(stored.workingDirectory.c_str(),
+				context.workingDirectory.c_str()) != 0)
+			{
+				add(xucrun::broker::RelatedApprovalMismatch::WorkingDirectory);
+			}
+			if (stored.visibility != context.visibility)
+				add(xucrun::broker::RelatedApprovalMismatch::Visibility);
+			if (_wcsicmp(stored.scriptPath.c_str(),
+					context.scriptPath.c_str()) != 0 ||
+				stored.scriptHash != context.scriptHash)
+			{
+				add(xucrun::broker::RelatedApprovalMismatch::Script);
+			}
+		}
+		return flags;
+	}
+
+	xucrun::broker::RelatedApprovalSummary BuildRelatedApprovalSummary(
+		const xucrun::approval::BrokerApprovalValue& stored,
+		const xucrun::approval::BrokerApprovalValue& context)
+	{
+		xucrun::broker::RelatedApprovalSummary summary;
+		summary.programScope = stored.programScope;
+		summary.accountScope = stored.accountScope;
+		summary.lifetime = stored.lifetime;
+		summary.elevationMode =
+			static_cast<xucrun::broker::ElevationMode>(stored.elevationMode);
+		summary.visibility =
+			static_cast<xucrun::broker::LaunchVisibility>(stored.visibility);
+		summary.mismatchFlags = BuildRelatedApprovalMismatchFlags(stored, context);
+		summary.expiresAt = stored.expiresAt;
+		if (stored.programScope !=
+			xucrun::approval::BrokerApprovalProgramScope::General)
+		{
+			summary.targetSha256 = stored.targetHash;
+		}
+		return summary;
+	}
+
 	// Checks the current challenge context against stored approvals that are still valid.
 	bool HasStoredApproval(const PendingApprovalChallenge& pending,
 		bool& matches, DWORD& error)
@@ -1943,11 +2071,16 @@ namespace
 		const std::wstring& executablePath, const std::wstring& argumentTail,
 		const std::wstring& workingDirectory, std::wstring& displayedScriptPath,
 		std::array<std::uint8_t, 32>& displayedScriptHash,
+		LONG& scriptTrustStatus, bool& scriptSignatureTrusted,
+		xucrun::broker::ApprovalSignatureDetails& scriptSignatureDetails,
 		std::wstring& boundScriptPath,
 		std::array<std::uint8_t, 32>& boundScriptHash)
 	{
 		displayedScriptPath.clear();
 		displayedScriptHash = {};
+		scriptTrustStatus = TRUST_E_NOSIGNATURE;
+		scriptSignatureTrusted = false;
+		scriptSignatureDetails = {};
 		boundScriptPath.clear();
 		boundScriptHash = {};
 		std::wstring scriptArgument;
@@ -1970,6 +2103,7 @@ namespace
 			return;
 		std::wstring finalPath;
 		std::vector<std::uint8_t> hash;
+		std::vector<std::uint8_t> verifiedHash;
 		BY_HANDLE_FILE_INFORMATION information = {};
 		const bool identityRead =
 			GetFileInformationByHandle(script, &information) == TRUE &&
@@ -1977,11 +2111,22 @@ namespace
 			xucrun::files::ResolveFinalFilePathFromHandle(script, finalPath) &&
 			xucrun::files::ComputeFileSHA256FromHandle(script, hash) &&
 			hash.size() == boundScriptHash.size();
+		xucrun::authenticode::VerificationResult trust;
+		if (identityRead)
+		{
+			xucrun::authenticode::Verify(finalPath, script, trust);
+		}
+		const bool identityStable = identityRead &&
+			xucrun::files::ComputeFileSHA256FromHandle(script, verifiedHash) &&
+			hash == verifiedHash;
 		CloseHandle(script);
-		if (!identityRead)
+		if (!identityStable)
 			return;
 		displayedScriptPath = finalPath;
 		std::copy(hash.begin(), hash.end(), displayedScriptHash.begin());
+		scriptTrustStatus = trust.trustStatus;
+		scriptSignatureTrusted = trust.trusted;
+		scriptSignatureDetails = GetSignatureDetails(trust);
 
 		if (!IsDirectScriptPathProtected(clientProcess, finalPath))
 			return;
@@ -2854,6 +2999,56 @@ namespace
 		return !RequiresBroadInterpreterApprovalConfirmation(pending, request);
 	}
 
+	bool RunRelatedApprovalSummarySelfTest()
+	{
+		xucrun::approval::BrokerApprovalValue context;
+		context.programScope =
+			xucrun::approval::BrokerApprovalProgramScope::TargetProgram;
+		context.accountScope =
+			xucrun::approval::BrokerApprovalAccountScope::CurrentAccount;
+		context.lifetime = xucrun::approval::BrokerApprovalLifetime::Forever;
+		context.elevationMode = static_cast<std::uint8_t>(
+			xucrun::broker::ElevationMode::RequireElevated);
+		context.visibility = static_cast<std::uint8_t>(
+			xucrun::broker::LaunchVisibility::Normal);
+		context.targetAccountSid = L"S-1-5-21-1";
+		context.targetHash[0] = 1;
+		context.argumentHash[0] = 2;
+		context.workingDirectory = L"C:\\Work";
+		context.scriptPath = L"C:\\Scripts\\task.cmd";
+		context.scriptHash[0] = 3;
+		xucrun::approval::BrokerApprovalValue stored = context;
+		stored.programScope =
+			xucrun::approval::BrokerApprovalProgramScope::ExactInvocation;
+		if (BuildRelatedApprovalMismatchFlags(stored, context) != 0)
+			return false;
+		stored.targetHash[0] = 4;
+		stored.targetAccountSid = L"S-1-5-21-2";
+		stored.elevationMode = static_cast<std::uint8_t>(
+			xucrun::broker::ElevationMode::PreserveToken);
+		stored.argumentHash[0] = 5;
+		stored.workingDirectory = L"C:\\Other";
+		stored.visibility = static_cast<std::uint8_t>(
+			xucrun::broker::LaunchVisibility::Hidden);
+		stored.scriptHash[0] = 6;
+		const std::uint8_t expected =
+			static_cast<std::uint8_t>(
+				xucrun::broker::RelatedApprovalMismatch::TargetHash) |
+			static_cast<std::uint8_t>(
+				xucrun::broker::RelatedApprovalMismatch::TargetAccount) |
+			static_cast<std::uint8_t>(
+				xucrun::broker::RelatedApprovalMismatch::ElevationMode) |
+			static_cast<std::uint8_t>(
+				xucrun::broker::RelatedApprovalMismatch::Arguments) |
+			static_cast<std::uint8_t>(
+				xucrun::broker::RelatedApprovalMismatch::WorkingDirectory) |
+			static_cast<std::uint8_t>(
+				xucrun::broker::RelatedApprovalMismatch::Visibility) |
+			static_cast<std::uint8_t>(
+				xucrun::broker::RelatedApprovalMismatch::Script);
+		return BuildRelatedApprovalMismatchFlags(stored, context) == expected;
+	}
+
 	bool RunSystemApprovalChallengeLifecycleSelfTest()
 	{
 		const std::uint64_t legacyRequestId = 0x1122334455667788ULL;
@@ -3036,6 +3231,7 @@ bool RunApprovalChallengeIdentitySelfTest()
 		!RunApprovalHelperDirectScriptBindingSelfTest() ||
 		!RunWindowsCommandTrustSelfTest() ||
 		!RunBroadInterpreterApprovalConfirmationSelfTest() ||
+		!RunRelatedApprovalSummarySelfTest() ||
 		!RunSystemApprovalChallengeLifecycleSelfTest() ||
 		!ShouldRejectPreElevatedCrossAccountLaunch(
 			xucrun::broker::ElevationMode::RequireElevated, true, true) ||
@@ -3488,7 +3684,8 @@ bool RunTrackedProcessListSelectionSelfTest()
 // Serves one hardened pipe connection at a time and authorizes each contract before privileged actions.
 DWORD RunBrokerPipeServer(HANDLE stopEvent,
 	const ClientImageIdentity& brokerImageIdentity,
-	BrokerLogCallback log)
+	BrokerLogCallback log,
+	BrokerProcessHardeningInspector processHardeningInspector)
 {
 	PSECURITY_DESCRIPTOR descriptor = nullptr;
 	if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
@@ -3723,7 +3920,7 @@ DWORD RunBrokerPipeServer(HANDLE stopEvent,
 			clientIntegrityRid, imageIdentity, clientSid, clientLogonSid,
 			pendingApprovalChallenges, pendingCredentialCaptureChallenges,
 			trackedElevatedProcesses, trackedElevatedProcessJobs,
-			registeredStatusIcons, log, transferred);
+			registeredStatusIcons, log, processHardeningInspector, transferred);
 		CloseHandle(clientProcess);
 		DisconnectNamedPipe(pipe);
 		if (stopAccepted)

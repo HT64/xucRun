@@ -32,12 +32,6 @@ namespace
 	constexpr wchar_t TrayTaskFolder[] = L"\\xucRun";
 	constexpr wchar_t TrayTaskPrefix[] = L"BrokerStatus-";
 
-	bool UsesCombinedTrayStartupRegistration(bool trayRegistryPresent,
-		bool iconInstallerPresent)
-	{
-		return !trayRegistryPresent && iconInstallerPresent;
-	}
-
 	template<typename T>
 	class ComPtr
 	{
@@ -426,8 +420,8 @@ namespace
 		if (!inspection.identityRead)
 		{
 			findings.push_back({ label + L": " + path, SelectAuditText(german,
-				L"The image identity could not be read (error ",
-				L"Die Abbildidentität konnte nicht gelesen werden (Fehler ") +
+				L"The file identity could not be read (error ",
+				L"Die Dateiidentität konnte nicht gelesen werden (Fehler ") +
 				std::to_wstring(error) + L").", remediation });
 		}
 		else if (!inspection.fileIdentityRead || !inspection.protectedPath)
@@ -1020,6 +1014,22 @@ std::vector<SecurityAclFinding> AuditBrokerSecurityAcls(bool german,
 			clientPolicy.imagePath, clientPolicy.signerCertificateSha256,
 			coverage, findings, german);
 
+		const std::wstring coreMaintenanceScript =
+			directory + L"\\Install-xucRun.ps1";
+		const std::wstring coreMaintenanceRemediation = SelectAuditText(german,
+			L"Reinstall xucRun from the matching signed Core package.",
+			L"Installieren Sie xucRun aus dem passenden signierten Core-Paket neu.");
+		if (coverage)
+			AppendUniquePath(coverage->installationObjects, coreMaintenanceScript);
+		AuditFileSystemObject(SelectAuditText(german,
+			L"Core maintenance script", L"Core-Wartungsskript"),
+			coreMaintenanceScript, coreMaintenanceRemediation, findings, german);
+		AuditInstallationSignature(SelectAuditText(german,
+			L"Core maintenance script certificate",
+			L"Zertifikat des Core-Wartungsskripts"),
+			coreMaintenanceScript, clientPolicy.signerCertificateSha256,
+			coverage, findings, german, coreMaintenanceRemediation);
+
 		const std::wstring trayPath = directory + L"\\xucRunTray.exe";
 		HKEY trayUninstallKey = nullptr;
 		const bool trayRegistryPresent = RegOpenKeyExW(HKEY_LOCAL_MACHINE,
@@ -1030,20 +1040,12 @@ std::vector<SecurityAclFinding> AuditBrokerSecurityAcls(bool german,
 			GetFileAttributesW(trayPath.c_str()) != INVALID_FILE_ATTRIBUTES)
 		{
 			const std::wstring languageDirectory = directory + L"\\Languages";
-			const std::wstring iconInstallerPath =
-				directory + L"\\Install-xucRun-Icon.ps1";
-			const bool combinedStartupRegistration =
-				UsesCombinedTrayStartupRegistration(trayRegistryPresent,
-					GetFileAttributesW(iconInstallerPath.c_str()) !=
-					INVALID_FILE_ATTRIBUTES);
 			std::vector<std::pair<std::wstring, bool>> trayFiles = {
 				std::pair{ trayPath, true },
 				std::pair{ languageDirectory + L"\\xucRunTray.de-DE.dll", true },
-				std::pair{ languageDirectory + L"\\xucRunTray.en-US.dll", true }
+				std::pair{ languageDirectory + L"\\xucRunTray.en-US.dll", true },
+				std::pair{ directory + L"\\Install-xucRunTray.ps1", true }
 			};
-			trayFiles.emplace_back(combinedStartupRegistration
-				? iconInstallerPath
-				: directory + L"\\Install-xucRunTray.ps1", false);
 			const std::wstring trayRemediation = SelectAuditText(german,
 				L"Remove xucRun Tray and reinstall the matching Tray release.",
 				L"Entfernen Sie xucRun Tray und installieren Sie die passende "
@@ -1053,14 +1055,14 @@ std::vector<SecurityAclFinding> AuditBrokerSecurityAcls(bool german,
 			AuditFileSystemObject(SelectAuditText(german,
 				L"Tray language directory", L"Tray-Sprachverzeichnis"),
 				languageDirectory, trayRemediation, findings, german);
-			for (const auto& [path, signedImage] : trayFiles)
+			for (const auto& [path, signedFile] : trayFiles)
 			{
 				if (coverage)
 					AppendUniquePath(coverage->installationObjects, path);
 				AuditFileSystemObject(SelectAuditText(german,
 					L"Tray file", L"Tray-Datei"), path,
 					trayRemediation, findings, german);
-				if (signedImage)
+				if (signedFile)
 				{
 					AuditInstallationSignature(SelectAuditText(german,
 						L"Tray file certificate", L"Zertifikat der Tray-Datei"),
@@ -1068,14 +1070,10 @@ std::vector<SecurityAclFinding> AuditBrokerSecurityAcls(bool german,
 						coverage, findings, german, trayRemediation);
 				}
 			}
-			if (trayRegistryPresent)
-			{
-				AuditRegistryKey(SelectAuditText(german,
-					L"Tray uninstall registration", L"Tray-Deinstallationsregistrierung"),
-					TrayUninstallRegistryPath, findings, german, trayRemediation);
-			}
-			if (!combinedStartupRegistration)
-				AuditTrayScheduledTasks(trayPath, findings, german);
+			AuditRegistryKey(SelectAuditText(german,
+				L"Tray uninstall registration", L"Tray-Deinstallationsregistrierung"),
+				TrayUninstallRegistryPath, findings, german, trayRemediation);
+			AuditTrayScheduledTasks(trayPath, findings, german);
 		}
 	}
 
@@ -1154,10 +1152,7 @@ bool RunSecurityAclAuditSelfTest()
 	const std::wstring testSid = L"S-1-5-21-1-2-3-1001";
 	const std::wstring testTaskName = std::wstring(TrayTaskPrefix) + testSid;
 	const std::wstring testTrayPath = L"C:\\Program Files\\xucRun\\xucRunTray.exe";
-	if (!UsesCombinedTrayStartupRegistration(false, true) ||
-		UsesCombinedTrayStartupRegistration(true, true) ||
-		UsesCombinedTrayStartupRegistration(false, false) ||
-		!IsExpectedTrayTaskPrincipal(testTaskName, testSid,
+	if (!IsExpectedTrayTaskPrincipal(testTaskName, testSid,
 			TASK_LOGON_INTERACTIVE_TOKEN, TASK_RUNLEVEL_LUA) ||
 		IsExpectedTrayTaskPrincipal(testTaskName, testSid,
 			TASK_LOGON_INTERACTIVE_TOKEN, TASK_RUNLEVEL_HIGHEST) ||

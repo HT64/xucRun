@@ -27,6 +27,55 @@ namespace
 		return true;
 	}
 
+	bool IsEmptySignatureDetails(
+		const xucrun::broker::ApprovalSignatureDetails& details) noexcept
+	{
+		return details.kind ==
+				xucrun::broker::AuthenticodeSignatureKind::None &&
+			details.signerSubject.empty() &&
+			details.issuerSubject.empty() &&
+			details.timestampSignerSubject.empty() &&
+			std::all_of(details.certificateSha256.begin(),
+				details.certificateSha256.end(),
+				[](std::uint8_t value) { return value == 0; }) &&
+			details.certificateValidFrom == 0 &&
+			details.certificateValidUntil == 0 &&
+			details.timestamp == 0;
+	}
+
+	bool IsValidSignatureDetails(
+		const xucrun::broker::ApprovalSignatureDetails& details,
+		bool trusted) noexcept
+	{
+		if (details.kind >
+				xucrun::broker::AuthenticodeSignatureKind::Catalog ||
+			details.signerSubject.size() >
+				xucrun::broker::MaximumSignerSubjectLength ||
+			details.issuerSubject.size() >
+				xucrun::broker::MaximumSignerSubjectLength ||
+			details.timestampSignerSubject.size() >
+				xucrun::broker::MaximumSignerSubjectLength ||
+			(!details.timestampSignerSubject.empty() && details.timestamp == 0))
+		{
+			return false;
+		}
+		const bool fingerprintPresent = std::any_of(
+			details.certificateSha256.begin(),
+			details.certificateSha256.end(),
+			[](std::uint8_t value) { return value != 0; });
+		if (details.kind ==
+			xucrun::broker::AuthenticodeSignatureKind::None)
+		{
+			return !trusted && IsEmptySignatureDetails(details);
+		}
+		if (!trusted)
+			return true;
+		return !details.signerSubject.empty() &&
+			fingerprintPresent &&
+			details.certificateValidFrom != 0 &&
+			details.certificateValidUntil >= details.certificateValidFrom;
+	}
+
 	bool IsValidBackupDescription(const std::wstring& description) noexcept
 	{
 		return description.size() <= xucrun::backup::MaximumDescriptionLength &&
@@ -955,6 +1004,39 @@ namespace xucrun::broker
 				  result.helperStartMode == ApprovalHelperStartMode::ClientRunAsRequired) &&
 				 !result.programUpdateAvailable &&
 				 (result.approvalHelperView || result.userConfirmationRequired));
+			const bool relatedApprovalsValid =
+				result.relatedApprovals.size() <= MaximumRelatedApprovalEntries &&
+				result.totalRelatedApprovalCount >= result.relatedApprovals.size() &&
+				std::all_of(result.relatedApprovals.begin(),
+					result.relatedApprovals.end(), [](const RelatedApprovalSummary& summary) {
+						const bool hashPresent = std::any_of(
+							summary.targetSha256.begin(), summary.targetSha256.end(),
+							[](std::uint8_t value) { return value != 0; });
+						return summary.programScope >=
+								approval::BrokerApprovalProgramScope::General &&
+							summary.programScope <=
+								approval::BrokerApprovalProgramScope::ExactInvocation &&
+							summary.accountScope >=
+								approval::BrokerApprovalAccountScope::CurrentAccount &&
+							summary.accountScope <=
+								approval::BrokerApprovalAccountScope::AllAccounts &&
+							summary.lifetime >= approval::BrokerApprovalLifetime::Until &&
+							summary.lifetime <= approval::BrokerApprovalLifetime::Forever &&
+							summary.elevationMode <= ElevationMode::RequireElevated &&
+							summary.visibility <= LaunchVisibility::HiddenMonitor &&
+							summary.mismatchFlags != 0 &&
+							(summary.mismatchFlags & 0x80) == 0 &&
+							(summary.lifetime == approval::BrokerApprovalLifetime::Until
+								? summary.expiresAt != 0 : summary.expiresAt == 0) &&
+							(summary.programScope ==
+								approval::BrokerApprovalProgramScope::General
+								? !hashPresent &&
+									summary.visibility == LaunchVisibility::Normal
+								: hashPresent) &&
+							(summary.programScope ==
+								approval::BrokerApprovalProgramScope::ExactInvocation ||
+								summary.visibility == LaunchVisibility::Normal);
+					});
 			if (result.windowsError != NO_ERROR ||
 				result.failureReason != ApprovalFailureReason::None ||
 				std::all_of(result.challengeId.begin(), result.challengeId.end(),
@@ -975,6 +1057,18 @@ namespace xucrun::broker
 				result.changedProgramPath.size() > MaximumPathLength ||
 				result.clientSignatureTrusted != (result.clientTrustStatus == 0) ||
 				result.executableSignatureTrusted != (result.executableTrustStatus == 0) ||
+				result.directScriptSignatureTrusted !=
+					(result.directScriptTrustStatus == 0) ||
+				!IsValidSignatureDetails(result.executableSignatureDetails,
+					result.executableSignatureTrusted) ||
+				!IsValidSignatureDetails(result.directScriptSignatureDetails,
+					result.directScriptSignatureTrusted) ||
+				(result.directScriptPath.empty() &&
+				 (result.directScriptTrustStatus !=
+					 static_cast<std::int32_t>(0x800B0100u) ||
+				  result.directScriptSignatureTrusted ||
+				  !IsEmptySignatureDetails(
+					  result.directScriptSignatureDetails))) ||
 				(result.elevationMode != ElevationMode::PreserveToken &&
 				 result.elevationMode != ElevationMode::RequireElevated) ||
 				 (result.visibility != LaunchVisibility::Normal &&
@@ -985,6 +1079,7 @@ namespace xucrun::broker
 				 (result.elevationMode != ElevationMode::RequireElevated ||
 				  (!result.userConfirmationRequired && !result.approvalHelperView))) ||
 				!helperStateValid || !presenceConfirmationStateValid ||
+				!relatedApprovalsValid ||
 				!authenticityMarkerValid ||
 				(result.programUpdateAvailable !=
 					(!result.changedProgramPath.empty() && oldHashPresent && newHashPresent &&
@@ -1014,6 +1109,11 @@ namespace xucrun::broker
 				!result.clientPath.empty() || !result.finalExecutablePath.empty() ||
 				!result.argumentTail.empty() || !result.workingDirectory.empty() ||
 				!result.directScriptPath.empty() ||
+				!IsEmptySignatureDetails(result.executableSignatureDetails) ||
+				result.directScriptTrustStatus !=
+					static_cast<std::int32_t>(0x800B0100u) ||
+				result.directScriptSignatureTrusted ||
+				!IsEmptySignatureDetails(result.directScriptSignatureDetails) ||
 				std::any_of(result.directScriptSha256.begin(),
 					result.directScriptSha256.end(),
 					[](std::uint8_t value) { return value != 0; }) ||
@@ -1021,6 +1121,8 @@ namespace xucrun::broker
 				result.writableElevatedTargetReason != ApprovalFailureReason::None ||
 				result.programUpdateAvailable || !result.changedProgramPath.empty() ||
 				result.affectedApprovalCount != 0 || result.affectedAccountCount != 0 ||
+				result.totalRelatedApprovalCount != 0 ||
+				!result.relatedApprovals.empty() ||
 				std::any_of(result.oldProgramSha256.begin(), result.oldProgramSha256.end(),
 					[](std::uint8_t value) { return value != 0; }) ||
 				std::any_of(result.newProgramSha256.begin(), result.newProgramSha256.end(),

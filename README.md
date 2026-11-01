@@ -191,6 +191,10 @@ also writable, xucRun blocks the elevated start.
 
 xucRun's central use case is a signed-in standard user for whom exactly one administrator account
 has been stored in xucRun and programs are to be started elevated under that account when needed.
+For this purpose, xucRun neither temporarily makes the standard user an administrator nor
+artificially extends that account's privileges. Instead, the elevated target process runs under
+the administrator account whose stored credentials xucRun has verified. This keeps the identities
+and privileges of both accounts clearly separated.
 After the one-time setup, an invocation without account name and password is sufficient:
 
 ```powershell
@@ -382,6 +386,13 @@ as a deliberately chosen and hardened security boundary, not as an absolute secu
 Installation requires a complete xucRun package. The graphical installer signs all installable
 package files consistently on the target computer with a local xucRun certificate.
 
+The public binary ZIP is a complete installation package, but it is not a portable application
+package. Do not copy individual EXE or DLL files from it to an arbitrary directory and treat that
+as an installation. Use either the included graphical installer or the script-based method
+described in the [installation guide](docs/en/INSTALLATION.md). In addition to the program files,
+both methods configure the protected installation path, local signing certificate, broker service
+and its authorization binding, configuration, and uninstall support.
+
 ### Local signing certificate
 
 xucRun uses the certificate so that Windows and xucRun can verify that the installed program
@@ -409,7 +420,7 @@ it is first started.
 
 The easiest installation method is
 `xucRun-Installer-<Version>-x64.exe`, for example
-`xucRun-Installer-0.9.0.3-x64.exe`. Before starting it, obtain the file only from the
+`xucRun-Installer-0.9.1.0-x64.exe`. Before starting it, obtain the file only from the
 [official xucRun releases](https://github.com/HT64/xucRun/releases), compare its SHA-256 checksum
 with the checksum published there, and verify any available Authenticode signature.
 
@@ -573,8 +584,8 @@ Supported parent shells are `cmd.exe`, `powershell.exe`, `pwsh.exe`, and `tcc.ex
 
 A batch file can check at startup whether it is already running with elevated privileges.
 Otherwise, it relaunches itself through xucRun and ends the original non-elevated run. With
-`/user-elevated`, xucRun selects an administrator account and requests the required UAC
-confirmation:
+`/user-elevated`, xucRun reuses the current account when it is already an administrator and
+requests UAC elevation only if necessary. Otherwise, xucRun selects an administrator account:
 
 ```cmd
 @echo off
@@ -754,14 +765,23 @@ shown.
 |---|---|
 | `xucRun.exe <Program> [Arguments ...]` | determine the account automatically and request elevation when required |
 | `xucRun.exe /user <Program> [Arguments ...]` | select an account for which xucRun credentials are stored, without additional elevation by xucRun |
+| `xucRun.exe /user:* <Program> [Arguments ...]` | always select an enabled local account, without additional elevation by xucRun |
 | `xucRun.exe /user:<Account> <Program> [Arguments ...]` | use a specific account without additional elevation by xucRun |
-| `xucRun.exe /user-elevated <Program> [Arguments ...]` | select an administrator account for which xucRun credentials are stored and start elevated |
+| `xucRun.exe /user-elevated <Program> [Arguments ...]` | use the current administrator account with UAC elevation if necessary; otherwise select an administrator account with stored xucRun credentials |
+| `xucRun.exe /user-elevated:* <Program> [Arguments ...]` | always select an enabled local administrator account and start elevated |
 | `xucRun.exe /user-elevated:<Account> <Program> [Arguments ...]` | use a specific account and start elevated |
 
-If no credentials for a suitable administrator account are stored on the first invocation with
-`/user-elevated`, xucRun automatically offers administrator-account selection and protected
-password entry. After the credentials are stored successfully, the original launch request
-continues. `/addcred` remains available for storing credentials before a separate launch request.
+The `:*` forms always show the local target-account selection, even when only one suitable
+account or stored credential is available. The current account and accounts with stored xucRun
+credentials are identified in the dialog. Selecting the current account uses its existing token;
+selecting another account without stored xucRun credentials starts protected password entry and
+continues the original launch after the credentials have been stored successfully.
+
+If the current account is not an administrator and no credentials for a suitable administrator
+account are stored on the first invocation with `/user-elevated`, xucRun automatically offers
+administrator-account selection and protected password entry. After the credentials are stored
+successfully, the original launch request continues. `/addcred` remains available for storing
+credentials before a separate launch request.
 
 Stored credentials do not bypass Windows UAC. When elevation is required, UAC confirmation remains
 interactive. For a new approval involving an elevated start, the approval dialog on the separate
@@ -781,15 +801,37 @@ be reused.
 
 The differentiated approval dialog allows the approval duration, program and invocation binding,
 and included target accounts to be adapted to the specific use case and desired level of
-protection. It explains the effect of the current selection and also shows the target program's
-signature status; xucRun recognizes both embedded Authenticode signatures and trusted Windows
-catalog signatures. The available approval durations are:
+protection. Its fixed header above the scrollable launch details identifies the xucRun client path
+as successfully verified by the broker and shows the calling account, target account, and
+protected approval-helper origin before the explanatory UAC note. The scrollable area shows
+detailed Authenticode information for the target program. For a trusted target signature, these
+details include the signer, full SHA-256 certificate fingerprint, issuer, certificate validity
+period, signature type, and any available timestamp and timestamp authority. If trust verification
+fails, the dialog distinguishes a missing signature association from common signature,
+certificate-chain, validity, revocation, and policy failures. A missing association means that no
+usable embedded signature and no Windows catalog signature matching the current file contents was
+found. A catalog signature associates the file through its hash; changing any byte breaks that
+association, even though the catalog and its certificate continue to exist on the system and must
+no longer be attributed to the changed file. The dialog also shows any signer and certificate
+details that Windows can still provide for an untrusted signature. xucRun recognizes both embedded
+Authenticode signatures and Windows catalog signatures. An unsigned or untrusted target remains
+approvable because the signature information supplements rather than replaces the exact path and
+SHA-256 identity. The available approval durations are:
 
 - this start only,
 - 10 minutes,
 - one day,
 - until sign-out,
 - permanently.
+
+If the current launch differs from approvals already stored for the same target program, the
+scrollable details summarize up to four of the most relevant approvals and name the differing
+bindings, such as the program file, target account, elevation mode, arguments, working directory,
+visibility, or direct script. The "Effect of this selection" area explains whether the new choice
+adds a separate approval, broadens existing approvals, replaces an otherwise identical approval
+with a different elevation mode, or remains overlaid by a broader approval. Existing narrower or
+broader approvals are not deleted automatically; `/showapprovals` remains the complete management
+view. Plain-text arguments are not reconstructed or displayed.
 
 See [Approvals and UAC in xucRun](#approvals-and-uac-in-xucrun) for the relationship between a
 reusable approval and Windows UAC confirmation that remains required for a specific launch.
@@ -799,7 +841,9 @@ the currently displayed launch. The corresponding controls are therefore disable
 approval can be bound to one program or all programs and to one target account or all stored
 accounts of the current Windows user. Program-specific approvals include the SHA-256 hash of the
 executable. If the file changes, transferring the approval to the new version requires explicit
-confirmation.
+confirmation. This also applies to **"Exactly this invocation"** approvals; their argument,
+working-directory, visibility, and direct-script bindings remain unchanged when the confirmed
+program hash is transferred.
 
 ![Approval after a program hash has changed](docs/en/images/program-hash-change-approval.png)
 
@@ -835,7 +879,9 @@ writable: if its contents change later, its hash no longer matches and xucRun re
 approval. Immediately before every launch, the broker rechecks the final path and hash and keeps
 the verified file locked against modification and replacement until the program starts. An active
 script binding is visible when the direct script's path and SHA-256 hash are shown at the top of
-the approval dialog. For PowerShell, a reusable "Exactly this invocation" approval is available
+the approval dialog. The dialog also shows the same Authenticode and certificate details for the
+direct script. This information does not require a script to be signed and does not replace the
+path and hash binding. For PowerShell, a reusable "Exactly this invocation" approval is available
 only with such a safely bound direct script. In particular, `-Command`, interactive invocations,
 and other forms not recognized as direct `-File` execution can be approved only once or
 deliberately with a broader approval scope.
@@ -917,6 +963,10 @@ authorization.
 `/hidden` hides the directly started target program. `/hidden-monitor` also monitors its exit code
 and displays a notice when it fails. Dialogs and child processes are not hidden or monitored by
 these options.
+
+`xucRun.exe` uses exit code `0` for a successful operation and exit code `1` when the operation
+fails, is rejected, or is cancelled. The exit code of a launched target program is not returned as
+the exit code of `xucRun.exe`.
 
 ### Starting an application or replacement shell as LocalSystem
 
@@ -1014,15 +1064,26 @@ Uninstalling xucRun also removes locally stored xucRun backups.
 
 ## Troubleshooting
 
-`xucRun.exe /info` shows information including the client version, copyright, signing certificate name,
-SHA-256 fingerprint and validity period, broker status, current account, and effective
-configuration. `xucRun.exe /audit` checks security-relevant properties of the running installation
+`xucRun.exe /info` shows the shared client runtime information also used by xucRun Tray: version,
+copyright, path, architecture, effective language and loaded language DLL, signing certificate,
+current account including SID and elevation, configuration file, and client logging. Core-specific
+The common configuration section also identifies the installed maintenance script. Core-specific
+sections add broker status, broker information events, and stored-data counts.
+`xucRun.exe /audit` checks security-relevant properties of the running installation
 and also identifies the verified certificate when the client signature is valid. If xucRun Tray
 is installed separately, the diagnostics also check its installed
 files and signatures, uninstall registration, and per-user autostart tasks. If the broker service
 was disabled,
 `xucRun.exe /enable-broker` enables it again. `xucRun.exe /help` displays the complete local
 command overview.
+
+The diagnostics explicitly verify the file protection, Authenticode trust, and expected signer
+of the installed `Install-xucRun.ps1` maintenance script and, when Tray is installed,
+`Install-xucRunTray.ps1`. The check uses this fixed product-file list rather than treating
+arbitrary additional PowerShell files in the installation directory as xucRun components.
+The report also confirms whether all required Windows protections of the running broker process
+are active. A successful report summarizes the protected areas; a deviation identifies the
+affected protection and provides a restart and reinstall recommendation.
 
 If xucRun reports that an elevated launch was blocked because UAC confirmation was unavailable,
 Windows Admin Approval Mode is not effective for the selected different administrator account.
@@ -1065,22 +1126,29 @@ than appended to a setting.
 - `Language=auto` follows the current user's Windows display language, selecting German for a
   German display language and English otherwise. `Language=de` selects German explicitly, and
   `Language=en` selects English explicitly. The change applies to newly started xucRun processes.
+  Running Tray instances restart after a language change made through xucRun. Tray detects a
+  manual external change when its context menu is next opened and then restarts itself. Other
+  already running xucRun processes do not adopt the change.
 - A missing or empty `ClientLogDirectory` disables client file logging. Specifying a path enables
   it. Environment variables are expanded in the context of each starting client. The path must
   be accessible to every client and wrapper account in use, with the permissions required to
   create, append to, and delete log files. xucRun does not change the directory's access
-  permissions. For a shared path, the administrator must therefore define the intended readers
+  permissions. If the configured directory, especially a network path, is unavailable, Windows
+  file-system timeouts can also delay the opening of the Tray context menu. The Tray enumerates
+  the existing log files at that point to update the corresponding actions and file count. For a
+  shared path, the administrator must therefore define the intended readers
   and writers; accounts with modify access can also alter or delete the logs. Changes apply to
-  newly started client processes. For each resolved log directory, xucRun appends to one dated
-  log file per day but does not
-  automatically rotate or delete client logs. These logs can contain program paths, account names,
-  command lines, and target arguments. Do not pass passwords or other secrets as command-line
-  arguments.
+  newly started client and wrapper processes. Running Tray reloads the value when its context menu
+  is next opened; until then, it continues to use its previous logging configuration. For each
+  resolved log directory, xucRun appends to one dated log file per day but does not automatically
+  rotate or delete client logs. These logs can contain program paths, account names, command
+  lines, and target arguments. Do not pass passwords or other secrets as command-line arguments.
 - The broker always writes warnings, errors, and service and ACL startup messages to the Windows
   Application event log under the `xucRunBroker` source. `BrokerInformationEvents=true`
   additionally logs routine information about pipe request processing there. If the setting is
   missing, empty, `false`, or has any other value, only these additional information events remain
-  disabled. Changes take effect after the broker service is restarted.
+  disabled. Changes take effect after the broker service is restarted; restarting the client or
+  Tray is not sufficient.
 
 A missing configuration file, invalid language value, or missing or incorrectly signed language
 file causes startup to fail for security reasons instead of silently falling back to another

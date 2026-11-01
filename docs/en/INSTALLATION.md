@@ -27,14 +27,14 @@ The recommended installation method is to double-click:
 xucRun-Installer-<Version>-x64.exe
 ```
 
-For version 0.9.0.3, for example, the file is named
-`xucRun-Installer-0.9.0.3-x64.exe`. Package creation derives the name automatically from the
+For version 0.9.1.0, for example, the file is named
+`xucRun-Installer-0.9.1.0-x64.exe`. Package creation derives the name automatically from the
 product version of the file that is still built internally as `Installer.exe`.
 
 Display the local SHA-256 checksum, for example, with:
 
 ```powershell
-Get-FileHash .\xucRun-Installer-0.9.0.3-x64.exe -Algorithm SHA256
+Get-FileHash .\xucRun-Installer-0.9.1.0-x64.exe -Algorithm SHA256
 ```
 
 The complete hash must match the entry for that file in `SHA256SUMS.txt` from the corresponding
@@ -64,6 +64,27 @@ trust only on this computer and does not prove the origin of the downloaded pack
 If Microsoft Visual C++ Redistributable v14 for x64 is missing, the installer offers either the
 official Microsoft download or selection of an existing `vc_redist.x64.exe`. It verifies the
 Microsoft signature and original file name before execution.
+
+## Not a portable application package
+
+The public `xucRun-<Version>-x64.zip` contains the executables, language resources, installation
+scripts, and graphical installer. It therefore supports graphical or script-based installation,
+but it is not a portable application package.
+
+Merely copying or directly starting the included EXE and DLL files does not create a complete,
+supported xucRun installation. In particular, it omits:
+
+- the local xucRun signing certificate and its trust entries;
+- consistently locally signed program files;
+- the protected installation and language directories under `%ProgramFiles%\xucRun`;
+- the `LocalSystem` broker service, including its service SID and restricted service DACL;
+- the event source and broker configuration;
+- the binding of sensitive broker requests to the canonical client path and signer;
+- `xucRun.ini` and the Windows uninstall registration.
+
+Therefore, either run the graphical installer or use the manual installation below. In this
+guide, “manual” means installation through the included PowerShell scripts, not copying the
+program files individually.
 
 ## Manual installation
 

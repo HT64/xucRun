@@ -205,8 +205,11 @@ erhöhten Start.
 
 Der zentrale Anwendungsfall von xucRun ist ein angemeldeter Standardbenutzer, für den genau ein
 Administratorkonto mit xucRun-Anmeldedaten gespeichert ist und Programme bei Bedarf unter diesem
-Konto erhöht gestartet werden sollen. Nach der einmaligen Einrichtung genügt ein Aufruf ohne
-Kontonamen und Kennwort:
+Konto erhöht gestartet werden sollen. Dafür macht xucRun den Standardbenutzer weder vorübergehend
+zum Administrator noch erweitert es dessen Rechte künstlich. Der erhöhte Zielprozess läuft
+stattdessen unter dem Administratorkonto, dessen gespeicherte Anmeldedaten xucRun geprüft hat. So
+bleiben die Identitäten und Berechtigungen beider Konten klar getrennt. Nach der einmaligen
+Einrichtung genügt ein Aufruf ohne Kontonamen und Kennwort:
 
 ```powershell
 xucRun.exe regedit.exe
@@ -416,6 +419,15 @@ Für die Installation wird ein vollständiges xucRun-Paket benötigt. Der grafis
 signiert die installierbaren Paketdateien auf dem Zielrechner einheitlich mit einem lokalen
 xucRun-Zertifikat.
 
+Das öffentliche Binär-ZIP ist ein vollständiges Installationspaket, aber kein portables
+Programmpaket. Die darin enthaltenen EXE- und DLL-Dateien dürfen nicht einzeln in ein beliebiges
+Verzeichnis kopiert und als Installation verwendet werden. Verwenden Sie entweder den enthaltenen
+grafischen Installer oder den in der
+[Installationsanleitung](docs/de/INSTALLATION.md) beschriebenen skriptbasierten Weg. Beide richten
+zusätzlich zu den Programmdateien den geschützten Installationspfad, das lokale
+Signaturzertifikat, den Brokerdienst und dessen Autorisierungsbindung sowie Konfiguration und
+Deinstallation ein.
+
 ### Lokales Signaturzertifikat
 
 xucRun verwendet das Zertifikat, damit Windows und xucRun prüfen können, dass die installierten
@@ -446,7 +458,7 @@ deshalb beim ersten Start einen unbekannten Herausgeber melden.
 
 Der einfachste Installationsweg ist
 `xucRun-Installer-<Version>-x64.exe`, beispielsweise
-`xucRun-Installer-0.9.0.3-x64.exe`. Vor dem Start sollte die Datei nur aus den
+`xucRun-Installer-0.9.1.0-x64.exe`. Vor dem Start sollte die Datei nur aus den
 [offiziellen xucRun-Veröffentlichungen](https://github.com/HT64/xucRun/releases) bezogen, ihre
 SHA-256-Prüfsumme mit der dort veröffentlichten Prüfsumme verglichen und eine vorhandene
 Authenticode-Signatur geprüft werden.
@@ -618,8 +630,9 @@ Unterstützte Eltern-Shells sind `cmd.exe`, `powershell.exe`, `pwsh.exe` und `tc
 
 Eine Batchdatei kann am Anfang prüfen, ob sie bereits mit erhöhten Rechten läuft. Andernfalls
 startet sie sich über xucRun erneut und beendet den ursprünglichen, nicht erhöhten Durchlauf. Mit
-`/user-elevated` wählt xucRun ein Administratorkonto aus und fordert die erforderliche
-UAC-Bestätigung an:
+`/user-elevated` verwendet das aktuelle Konto weiter, wenn es bereits ein Administratorkonto ist,
+und fordert nur bei Bedarf die UAC-Erhöhung an. Andernfalls wählt xucRun ein Administratorkonto
+aus:
 
 ```cmd
 @echo off
@@ -806,15 +819,24 @@ Konto mit xucRun-Anmeldedaten, wird es automatisch gewählt; bei mehreren ersche
 |---|---|
 | `xucRun.exe <Programm> [Argumente ...]` | Konto automatisch bestimmen; bei Bedarf erhöhte Rechte anfordern |
 | `xucRun.exe /user <Programm> [Argumente ...]` | Konto wählen, für das xucRun-Anmeldedaten gespeichert sind, ohne zusätzliche Erhöhung durch xucRun |
+| `xucRun.exe /user:* <Programm> [Argumente ...]` | immer ein aktiviertes lokales Konto wählen, ohne zusätzliche Erhöhung durch xucRun |
 | `xucRun.exe /user:<Konto> <Programm> [Argumente ...]` | bestimmtes Konto verwenden, ohne zusätzliche Erhöhung durch xucRun |
-| `xucRun.exe /user-elevated <Programm> [Argumente ...]` | Administratorkonto wählen, für das xucRun-Anmeldedaten gespeichert sind, und erhöht starten |
+| `xucRun.exe /user-elevated <Programm> [Argumente ...]` | aktuelles Administratorkonto verwenden und bei Bedarf über UAC erhöhen; andernfalls Administratorkonto mit gespeicherten xucRun-Anmeldedaten wählen |
+| `xucRun.exe /user-elevated:* <Programm> [Argumente ...]` | immer ein aktiviertes lokales Administratorkonto wählen und erhöht starten |
 | `xucRun.exe /user-elevated:<Konto> <Programm> [Argumente ...]` | bestimmtes Konto verwenden und erhöht starten |
 
-Sind beim ersten Aufruf mit `/user-elevated` noch keine Anmeldedaten für ein geeignetes
-Administratorkonto gespeichert, bietet xucRun automatisch die Auswahl eines Administratorkontos
-und die geschützte Kennworteingabe an. Nach erfolgreicher Speicherung wird der ursprüngliche
-Startauftrag fortgesetzt. `/addcred` kann weiterhin verwendet werden, um Anmeldedaten unabhängig
-von einem Startauftrag vorab zu speichern.
+Die `:*`-Formen zeigen die lokale Zielkontoauswahl immer an, auch wenn nur ein geeignetes Konto
+oder nur ein passender Anmeldedatensatz vorhanden ist. Der Dialog kennzeichnet das aktuelle Konto
+und Konten mit gespeicherten xucRun-Anmeldedaten. Beim aktuellen Konto wird dessen vorhandener
+Token verwendet. Fehlen für ein anderes ausgewähltes Konto xucRun-Anmeldedaten, folgt die
+geschützte Kennworteingabe; nach erfolgreicher Speicherung wird der ursprüngliche Startauftrag
+fortgesetzt.
+
+Ist das aktuelle Konto kein Administratorkonto und sind beim ersten Aufruf mit `/user-elevated`
+noch keine Anmeldedaten für ein geeignetes Administratorkonto gespeichert, bietet xucRun
+automatisch die Auswahl eines Administratorkontos und die geschützte Kennworteingabe an. Nach
+erfolgreicher Speicherung wird der ursprüngliche Startauftrag fortgesetzt. `/addcred` kann
+weiterhin verwendet werden, um Anmeldedaten unabhängig von einem Startauftrag vorab zu speichern.
 
 Gespeicherte Anmeldedaten umgehen Windows-UAC nicht. Ist eine Erhöhung erforderlich, bleibt die
 UAC-Bestätigung interaktiv. Bei einer neuen Freigabe für einen erhöhten Start können zunächst der
@@ -834,15 +856,40 @@ Wiederverwendung.
 
 Der differenzierte Freigabedialog ermöglicht es, Freigabedauer, Programm- und Aufrufbindung sowie
 die einbezogenen Zielkonten an den konkreten Anwendungsfall und das gewünschte Schutzniveau
-anzupassen. Er erklärt die Wirkung der aktuellen Auswahl und zeigt außerdem den Signaturstatus des
-Zielprogramms; xucRun erkennt dabei sowohl direkt eingebettete Authenticode-Signaturen als auch
-vertrauenswürdige Windows-Katalogsignaturen. Als Freigabedauer stehen zur Verfügung:
+anzupassen. Sein fester Kopfbereich oberhalb der scrollbaren Aufrufdetails kennzeichnet den
+angezeigten xucRun-Clientpfad als erfolgreich vom Broker geprüft und zeigt aufrufendes Konto,
+Zielkonto und geschützte Herkunft des Freigabeassistenten vor dem erläuternden UAC-Hinweis. Der
+Scrollbereich zeigt ausführliche Authenticode-Informationen für das Zielprogramm. Bei einer
+vertrauenswürdigen Zielsignatur umfassen sie Signierer, vollständigen
+SHA-256-Zertifikatfingerabdruck, Aussteller, Zertifikatsgültigkeit, Signaturart sowie einen
+vorhandenen Signaturzeitstempel und dessen Aussteller. Schlägt die Vertrauensprüfung fehl,
+unterscheidet der Dialog eine fehlende Signaturzuordnung von häufigen Signatur-,
+Zertifikatsketten-, Gültigkeits-, Widerrufs- und Richtlinienfehlern. Eine fehlende Zuordnung
+bedeutet, dass keine auswertbare eingebettete Signatur und keine zum aktuellen Dateiinhalt passende
+Windows-Katalogsignatur gefunden wurde. Eine Katalogsignatur ordnet die Datei über ihren Hash zu;
+jede Byteänderung hebt diese Zuordnung auf, obwohl der Katalog und sein Zertifikat auf dem System
+weiterhin existieren und der geänderten Datei nicht mehr zugerechnet werden dürfen. Der Dialog
+zeigt außerdem Signierer- und Zertifikatsdetails an, die Windows für eine nicht vertrauenswürdige
+Signatur noch bereitstellt. xucRun erkennt dabei sowohl direkt eingebettete
+Authenticode-Signaturen als auch Windows-Katalogsignaturen. Ein unsigniertes oder nicht
+vertrauenswürdiges Ziel bleibt freigebbar, weil die Signaturinformation die genaue Pfad- und
+SHA-256-Identität ergänzt, aber nicht ersetzt. Als Freigabedauer stehen zur Verfügung:
 
 - nur dieser eine Start,
 - 10 Minuten,
 - ein Tag,
 - bis zur Abmeldung,
 - dauerhaft.
+
+Unterscheidet sich der aktuelle Start von bereits für dasselbe Zielprogramm gespeicherten
+Freigaben, fassen die scrollbaren Details bis zu vier der relevantesten Freigaben zusammen und
+nennen die abweichenden Bindungen, etwa Programmdatei, Zielkonto, Erhöhungsmodus, Argumente,
+Arbeitsverzeichnis, Sichtbarkeit oder direktes Skript. Der Bereich „Wirkung der Auswahl“ erklärt,
+ob die neue Auswahl eine separate Freigabe ergänzt, bestehende Freigaben erweitert, eine ansonsten
+identische Freigabe mit anderem Erhöhungsmodus ersetzt oder weiterhin von einer weiterreichenden
+Freigabe überlagert wird. Bestehende engere oder weiterreichende Freigaben werden nicht automatisch
+gelöscht; `/showapprovals` bleibt die vollständige Verwaltungsansicht. Argumente werden nicht im
+Klartext rekonstruiert oder angezeigt.
 
 Das Verhältnis einer wiederverwendbaren Freigabe zu einer weiterhin erforderlichen
 Windows-UAC-Bestätigung beschreibt der Abschnitt
@@ -854,7 +901,9 @@ deaktiviert. Eine wiederverwendbare Freigabe kann an ein bestimmtes Programm ode
 sowie an ein bestimmtes Zielkonto oder an alle gespeicherten Konten des aktuellen Windows-Benutzers
 gebunden werden. Programmspezifische Freigaben berücksichtigen den SHA-256-Hash der Startdatei.
 Ändert sich die Datei, muss die Übernahme der Freigabe auf die neue Version ausdrücklich bestätigt
-werden.
+werden. Dies gilt auch für Freigaben **„Genau dieser Aufruf“**; ihre Bindungen an Argumente,
+Arbeitsverzeichnis, Sichtbarkeit und direkt erkannte Skripte bleiben bei der bestätigten Übernahme
+des Programmhashs unverändert.
 
 ![Freigabe nach Änderung eines Programmhashs](docs/de/images/program-hash-change-approval.png)
 
@@ -892,7 +941,9 @@ Die Skriptdatei selbst darf beschreibbar sein: Ändert sich ihr Inhalt später, 
 mehr und xucRun verlangt eine neue Freigabe. Unmittelbar vor jedem Start prüft der Broker finalen
 Pfad und Hash erneut und hält die geprüfte Datei bis zum Programmstart gegen Änderung und
 Austausch gesperrt. Eine aktive Skriptbindung ist daran erkennbar, dass oben im Freigabedialog
-das direkte Skript mit Pfad und SHA-256-Hash angezeigt wird. Für PowerShell ist eine
+das direkte Skript mit Pfad und SHA-256-Hash angezeigt wird. Der Dialog zeigt außerdem dieselben
+Authenticode- und Zertifikatsdetails für das direkte Skript. Diese Information setzt keine
+Skriptsignatur voraus und ersetzt nicht die Pfad- und Hashbindung. Für PowerShell ist eine
 wiederverwendbare Freigabe „Genau dieser Aufruf“ nur mit einer solchen sicher gebundenen direkten
 Skriptdatei verfügbar. Insbesondere `-Command`, interaktive Aufrufe und andere nicht als direkte
 `-File`-Ausführung erkannte Formen können nur einmalig oder bewusst mit einem weiterreichenden
@@ -979,6 +1030,10 @@ Anmeldedaten, gespeicherten Argumente oder wiederverwendbare Autorisierung.
 `/hidden` verbirgt das unmittelbar gestartete Zielprogramm. `/hidden-monitor` überwacht zusätzlich
 dessen Exitcode und zeigt bei einem Fehler einen Hinweis. Dialoge und Kindprozesse werden dadurch
 nicht verborgen oder überwacht.
+
+`xucRun.exe` verwendet Exitcode `0` für einen erfolgreichen Vorgang und Exitcode `1`, wenn der
+Vorgang fehlschlägt, abgelehnt oder abgebrochen wird. Der Exitcode eines gestarteten Zielprogramms
+wird nicht als Exitcode von `xucRun.exe` zurückgegeben.
 
 ### Anwendung oder Ersatz-Shell als LocalSystem starten
 
@@ -1078,15 +1133,30 @@ Die Deinstallation entfernt auch die lokal gespeicherten xucRun-Datensicherungen
 
 ## Fehlerdiagnose
 
-`xucRun.exe /info` zeigt unter anderem Clientversion, Copyright, Name, SHA-256-Fingerabdruck und
-Gültigkeitszeitraum des Signierzertifikats, Brokerstatus, aktuelles Konto und wirksame
-Konfiguration. `xucRun.exe /audit` prüft sicherheitsrelevante Eigenschaften der laufenden
+`xucRun.exe /info` zeigt die auch von xucRun Tray verwendeten gemeinsamen
+Client-Laufzeitinformationen: Version, Copyright, Pfad, Architektur, wirksame Sprache und geladene
+Sprach-DLL, Signierzertifikat, aktuelles Konto einschließlich SID und Rechteerhöhung,
+Konfigurationsdatei und Client-Protokollierung. Core-spezifische Abschnitte ergänzen Brokerstatus,
+Der gemeinsame Konfigurationsabschnitt nennt außerdem das installierte Wartungsskript.
+Core-spezifische Abschnitte ergänzen Brokerstatus, Broker-Informationsereignisse und Anzahlen
+gespeicherter Daten. `xucRun.exe /audit` prüft
+sicherheitsrelevante Eigenschaften der laufenden
 Installation und nennt bei gültiger Clientsignatur ebenfalls das geprüfte Zertifikat. Ist xucRun
 Tray separat installiert, prüft die Diagnose zusätzlich dessen
 installierte Dateien und Signaturen, Deinstallationsregistrierung und benutzerbezogene
 Autostartaufgaben. Wurde der Brokerdienst deaktiviert, kann er mit
 `xucRun.exe /enable-broker` wieder aktiviert werden. `xucRun.exe /help` zeigt die vollständige
 lokale Befehlsübersicht.
+
+Die Diagnose prüft ausdrücklich den Dateiobjektschutz, das Authenticode-Vertrauen und den
+erwarteten Signierer des installierten Wartungsskripts `Install-xucRun.ps1` sowie bei installiertem
+Tray von `Install-xucRunTray.ps1`. Die Prüfung verwendet diese feste Produktdateiliste; beliebige
+zusätzliche PowerShell-Dateien im Installationsverzeichnis werden nicht als xucRun-Komponenten
+behandelt.
+Der Bericht bestätigt außerdem, ob alle erforderlichen Windows-Schutzfunktionen des laufenden
+Brokerprozesses aktiv sind. Bei Erfolg fasst er die geschützten Bereiche zusammen; bei einer
+Abweichung nennt er die betroffene Schutzfunktion sowie eine Empfehlung zu Neustart und
+Neuinstallation.
 
 Meldet xucRun, dass ein erhöhter Start wegen fehlender UAC-Bestätigung blockiert wurde, ist für
 das ausgewählte andere Administratorkonto der Windows-Administratorbestätigungsmodus nicht
@@ -1130,24 +1200,33 @@ und nicht an eine Einstellung angehängt werden.
 - `Language=auto` folgt der Windows-Anzeigesprache des aktuellen Benutzers und verwendet bei einer
   deutschen Anzeigesprache Deutsch, andernfalls Englisch. `Language=de` wählt ausdrücklich Deutsch,
   `Language=en` ausdrücklich Englisch. Die Änderung gilt für neu gestartete xucRun-Prozesse.
+  Laufende Tray-Instanzen starten sich nach einer über xucRun gesetzten Sprachänderung neu. Eine
+  manuelle externe Änderung erkennt das Tray beim nächsten Öffnen seines Kontextmenüs und startet
+  sich dann neu. Andere bereits laufende xucRun-Prozesse übernehmen die Änderung nicht.
 - Ein fehlendes oder leeres `ClientLogDirectory` deaktiviert das Client-Dateilog. Ein eingetragener
   Pfad aktiviert es. Umgebungsvariablen werden im Kontext des jeweils startenden Clients
   aufgelöst. Der Pfad muss für jedes verwendete Client- und Wrapperkonto erreichbar und mit den
   zum Erstellen, Anhängen und Löschen der Protokolldateien erforderlichen Rechten versehen sein.
+  Ist das konfigurierte Verzeichnis, insbesondere ein Netzwerkpfad, nicht erreichbar, können
+  Windows-Dateisystemzeitüberschreitungen auch das Öffnen des Tray-Kontextmenüs verzögern. Das
+  Tray ermittelt dabei die vorhandenen Logdateien, um die zugehörigen Aktionen und deren
+  Dateianzahl zu aktualisieren.
   xucRun verändert die Zugriffsrechte des Verzeichnisses nicht. Bei einem gemeinsamen Pfad muss
   der Administrator deshalb die vorgesehenen Leser und Schreiber festlegen; Konten mit
   Änderungsrechten können die Protokolle auch verändern oder löschen.
-  Änderungen gelten für neu gestartete Clientprozesse. In jedes aufgelöste Protokollverzeichnis
-  schreibt xucRun pro Tag eine datierte Protokolldatei, rotiert oder löscht Client-Protokolle
-  jedoch nicht automatisch. Diese Protokolle können Programmpfade, Kontonamen, Befehlszeilen und
-  Argumente des Zielprogramms enthalten. Kennwörter oder andere Geheimnisse sollten deshalb nicht
-  als Befehlszeilenargumente übergeben werden.
+  Änderungen gelten für neu gestartete Client- und Wrapperprozesse. Das laufende Tray liest den
+  Wert beim nächsten Öffnen seines Kontextmenüs neu; bis dahin verwendet es seine bisherige
+  Loggingkonfiguration. In jedes aufgelöste Protokollverzeichnis schreibt xucRun pro Tag eine
+  datierte Protokolldatei, rotiert oder löscht Client-Protokolle jedoch nicht automatisch. Diese
+  Protokolle können Programmpfade, Kontonamen, Befehlszeilen und Argumente des Zielprogramms
+  enthalten. Kennwörter oder andere Geheimnisse sollten deshalb nicht als Befehlszeilenargumente
+  übergeben werden.
 - Warnungen, Fehler sowie Dienst- und ACL-Startmeldungen schreibt der Broker immer in das
   Windows-Anwendungsereignislog unter der Quelle `xucRunBroker`.
   `BrokerInformationEvents=true` ergänzt dort routinemäßige Informationsmeldungen zur Verarbeitung
   von Pipe-Anfragen. Bei fehlendem, leerem, `false` oder anderem Wert bleiben nur diese
   zusätzlichen Informationsmeldungen deaktiviert. Änderungen gelten nach einem Neustart des
-  Brokerdienstes.
+  Brokerdienstes; ein Neustart von Client oder Tray genügt nicht.
 
 Eine fehlende Konfigurationsdatei, ein ungültiger Sprachwert oder eine fehlende beziehungsweise
 nicht passend signierte Sprachdatei führt aus Sicherheitsgründen zum Startabbruch statt zu einem
