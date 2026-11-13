@@ -17,9 +17,7 @@ Approach: Combines conceptual guidance, security boundaries, examples, and links
 
 > **Status:** xucRun is actively maintained and continues to evolve. It has been proven in
 > practical use on the author's Windows 10 and Windows 11 systems. Further changes are possible,
-> and defects cannot be ruled out. The 0.x.x.x version designation is not intended as a quality
-> rating; it will be retained until more practical experience and feedback from other user
-> environments are available.
+> and defects cannot be ruled out.
 
 ## Overview
 
@@ -31,6 +29,16 @@ local Administrators group; in the latter case, the launch can optionally use el
 from a standard account and wants to perform a specific administrative action without switching
 to a separate administrator session or entering the account name and password again for every
 matching invocation.
+
+![Program launched with xucRun under the target account within the signed-in standard user's Windows session](docs/en/images/overview.svg)
+
+No separate initial setup is required; xucRun asks for missing information and decisions as needed
+and can therefore be set up incrementally. xucRun approvals do not have to fix one complete,
+immutable invocation. Depending on the selected approval, the program, arguments, working
+directory, and other characteristics can be tightly bound or remain variable for subsequent
+launches. The available options may initially appear complex. Once suitable approvals are in
+place, however, using xucRun in everyday work is simple and very convenient. Where required,
+Windows UAC remains an interactive step in the launch process.
 
 ### Why work from a standard account?
 
@@ -65,9 +73,10 @@ experienced Windows users.
 
 ### How xucRun supports administrative actions from a standard account
 
-**xucRun preserves this separation and treats account selection and elevation as separate
-decisions.** It does not temporarily turn the standard user into an administrator or add
-administrative privileges to that account.
+**xucRun preserves the separation between the signed-in standard account and the target account
+selected for a launch, and treats account selection and elevation as separate decisions.** It
+does not temporarily turn the standard user into an administrator or add administrative
+privileges to that account.
 
 With xucRun, the signed-in standard user can select a target account other than the signed-in
 account for a launch. The target account can also be another standard account. For administrative
@@ -76,27 +85,34 @@ only then can the launch optionally use elevated privileges. The process then us
 and permissions of the selected target account, including when accessing network shares. The user
 profile of that account is also loaded. Examples include per-user profile data, email-account
 sign-ins stored in applications, and registry settings. Accordingly, `HKEY_CURRENT_USER` refers to
-the target account's registry hive, not to the signed-in user's hive.
+the target account's registry hive, not to the signed-in user's hive. Environment variables such
+as `%USERPROFILE%`, `%APPDATA%`, and `%LOCALAPPDATA%`, as well as known folders such as Documents
+and Desktop, also refer to the target account.
 
-xucRun combines Windows account switching and UAC with credentials managed by xucRun for target
-accounts. These credentials are stored in protected form and are used only when a matching
-[xucRun approval](#approval-dialog-duration-and-scope) allows the requested execution. An approval
-bound to a specific target account can be used only for starts under that account.
+xucRun combines launching under another user account with optional elevation through UAC and
+manages the required credentials itself (see
+[The broker's role and trust boundary](#the-brokers-role-and-trust-boundary)). These credentials are
+used only when a matching [xucRun approval](#approval-dialog-duration-and-scope) permits the
+requested launch. An approval bound to a specific target account can be used only for launches
+under that account.
 
-After the initial setup, specifying the program, command, or script and its arguments is
-sufficient for a typical launch. Neither the account name nor the password then needs to be stored
-in the xucRun invocation, whether it is launched from a console, a context menu, a desktop
-shortcut, or a script. xucRun reuses matching selection and approval decisions already made and
-obtains missing decisions interactively. Required
-[Windows UAC confirmation](#relationship-between-xucrun-approvals-and-windows-uac) remains interactive.
+For a typical launch, it is sufficient to invoke the program, command, or script with its
+arguments; neither the account name nor the password needs to appear in the invocation. This
+applies to launches from a console, context menu, desktop shortcut, or script.
 
 ## Quick start
 
-The graphical installer offers to add `%ProgramFiles%\xucRun` to the machine-wide PATH, the
-Windows search path for programs. If the user agrees to this option, xucRun can afterward be
+The graphical installer offers to add the xucRun installation directory to the machine-wide PATH,
+the Windows search path for programs. If the user agrees to this option, xucRun can afterward be
 invoked without specifying a path by using the short name `xucRun.exe`, as in the following
 examples. For manual installation, enable the PATH option with `-AddToSystemPath`. The available
 installation methods are described under [Installation overview](#installation-overview).
+
+The following interactive examples use `xucRun.exe` as a short name. When the PATH option
+described above is enabled, the same executable search also works technically in scripts,
+shortcuts, tasks, and other fixed invocations. To protect such invocations against redirection
+through the current directory or executable search path, use the actual absolute path of the
+installed `xucRun.exe`.
 
 After installation, credentials managed by xucRun can be stored explicitly for a target account,
 meaning the account under which programs will be started. For example:
@@ -123,8 +139,13 @@ Run programs by specifying their normal path followed by their arguments:
 xucRun.exe notepad.exe
 xucRun.exe regedit.exe
 xucRun.exe powershell.exe -NoExit
-xucRun.exe cmd.exe /c "net stop MyService"
 ```
+
+The target-program short names used here are also resolved through Windows executable search.
+This is convenient for interactive invocations. To protect scripts, shortcuts, tasks, or other
+fixed invocations against target-program redirection, also use the target program's actual
+absolute path. The following examples using `C:\Windows` assume the standard Windows path; if
+Windows is installed elsewhere, use its actual absolute path.
 
 The [short demonstration video](docs/media/xucRun-simple-elevation.mp4) (58 seconds, MP4, English
 user interface) shows how xucRun replaces a non-elevated Command Prompt with one running under the
@@ -139,7 +160,7 @@ the user through the required steps during the current invocation.
 Open Device Manager from a standard user account:
 
 ```cmd
-xucRun.exe "%windir%\System32\mmc.exe" "%windir%\System32\devmgmt.msc"
+xucRun.exe "C:\Windows\System32\mmc.exe" "C:\Windows\System32\devmgmt.msc"
 ```
 
 Start an administrative PowerShell script:
@@ -165,15 +186,23 @@ Edit a file with a program running under the selected target account:
 xucRun.exe notepad.exe "C:\Windows\System32\drivers\etc\hosts"
 ```
 
-Start Thunderbird under the `MailUser` Windows target account with that account's user profile
-and unchanged privilege mode:
+Start Thunderbird from PowerShell under the `MailUser` Windows target account with that account's
+user profile and unchanged privilege mode:
 
 ```powershell
-xucRun.exe /user:MailUser "$env:ProgramFiles\Mozilla Thunderbird\thunderbird.exe"
+& 'C:\Program Files\xucRun\xucRun.exe' `
+    /user:MailUser `
+    'C:\Program Files\Mozilla Thunderbird\thunderbird.exe'
 ```
 
+To keep a specific target account out of the invocation, use `/user` without an account name
+instead. If exactly one account has stored xucRun credentials, xucRun selects it automatically.
+If several accounts do, the target-account selection is shown. If no xucRun credentials have been
+stored yet, xucRun offers local target-account selection followed by protected password entry.
+
 xucRun selects the Windows account, not a mail account within Thunderbird. The command assumes
-Thunderbird's default installation path.
+the default installation paths of xucRun and Thunderbird. If either path differs, use the actual
+absolute installation paths.
 
 Replace the current PowerShell with a PowerShell running in the automatically selected user and
 privilege context:
@@ -201,6 +230,8 @@ The invocations shown above that specify a target program can also be used in sc
 shortcuts. If xucRun can determine the target account unambiguously and automatically, the
 invocation does not need to name an account.
 
+### Protecting fixed invocations
+
 The separation between the standard user and the privileged target account follows this
 principle: **A standard user may request the privileged action, but must not be able to change its
 administratively approved content without that change being detected.**
@@ -214,7 +245,11 @@ protected against unauthorized modification. xucRun cannot generally verify thei
 Accounts that can modify such files must already be trusted to control the corresponding
 privileged invocation. This also applies to parent directories through which these files could be
 deleted, replaced, renamed, or redirected. Such files must not be stored in shared or
-insufficiently protected writable directories.
+insufficiently protected writable directories. To additionally protect these fixed invocations
+against executable redirection, resolve their paths through Windows Known Folders or another
+trusted source when configuring the integration and then store them as absolute paths. The later
+invocation then depends on neither mutable environment variables nor executable search through
+`PATH`.
 
 Shell replacement without parameters, in contrast, is intended for interactive invocation from a
 supported shell. It should be used in a script only when closing the existing console and
@@ -236,7 +271,7 @@ another account that is a member of this group:
 @echo off
 NET SESSION >nul 2>&1
 IF ERRORLEVEL 1 (
-  "%ProgramFiles%\xucRun\xucRun.exe" /user-elevated "%~dpnx0" %*
+  "C:\Program Files\xucRun\xucRun.exe" /user-elevated "%~dpnx0" %*
   GOTO :eof
 )
 
@@ -245,30 +280,41 @@ REM Commands requiring elevated privileges follow here.
 
 `%~dpnx0` returns the fully qualified path of the running batch file; `%*` forwards all original
 arguments. `GOTO :eof` prevents the non-elevated run from continuing after the relaunch. The
-`NET SESSION` check requires the Windows **Server** service to be available.
+`NET SESSION` check requires the Windows **Server** service to be available. The example assumes
+the standard Windows paths. When configuring the batch file, replace the xucRun path with the
+actual absolute installation path.
 
 ### Desktop shortcut for an elevated Explorer
 
-A desktop shortcut can open an Explorer window for a fixed directory directly under a specific
-account that is a member of the local Administrators group, has stored xucRun credentials, and
-will be used with elevated privileges. For example, enter the following in the shortcut's
-**Target** field:
+A desktop shortcut can open an Explorer window for a fixed directory directly under a suitable
+account with elevated privileges. To let xucRun determine the account automatically, enter the
+following in the shortcut's **Target** field:
 
 ```text
-"%ProgramFiles%\xucRun\xucRun.exe" /user-elevated:Administrator "%WINDIR%\explorer.exe" "/root,"D:\Example\TargetFolder""
+"C:\Program Files\xucRun\xucRun.exe" /user-elevated "C:\Windows\explorer.exe" "/root,"D:\Example\TargetFolder""
 ```
 
-Use `/user-elevated:Administrator` when the shortcut must always select one particular
-account that is a member of the local Administrators group and for which xucRun credentials are
-stored, and explicitly start Explorer with elevated privileges. Omit the switch when xucRun
-should determine the suitable account automatically. If Explorer should run under a specific
-different account without elevation being enforced by xucRun, use `/user:<Account>` instead.
+With `/user-elevated`, xucRun uses the current account when it is a member of the local
+Administrators group. Otherwise, xucRun determines a suitable account that is a member of the
+local Administrators group and for which xucRun credentials are stored. This means that neither
+the account name nor its password has to appear in the shortcut.
+
+If the shortcut must always select one particular administrator account, append its name to the
+switch:
+
+```text
+"C:\Program Files\xucRun\xucRun.exe" /user-elevated:Administrator "C:\Windows\explorer.exe" "/root,"D:\Example\TargetFolder""
+```
 
 Replace `Administrator` with the required account that is a member of the local Administrators
-group and for which xucRun credentials are stored, and replace the example path with the directory
-to open. `/root` makes this directory the root of the new Explorer window. The nested quotation
-marks must remain unchanged. Stored credentials do not replace the interactive Windows UAC
-confirmation.
+group and for which xucRun credentials are stored. If Explorer should run under a specific
+different account without elevation being enforced by xucRun, use `/user:<Account>` instead.
+
+The examples assume the standard Windows paths. When creating the shortcut, replace the paths to
+`xucRun.exe` and `explorer.exe` with their actual absolute paths on that system, and replace the
+example path with the directory to open. `/root` makes this directory the root of the new Explorer
+window. The nested quotation marks must remain unchanged. Stored credentials do not replace the
+interactive Windows UAC confirmation.
 
 ### Explorer context-menu integration
 
@@ -302,6 +348,10 @@ The following examples show excerpts from Total Commander's `usercmd.ini` config
 They were tested with Total Commander 11.58 (64-bit). They may also work with other versions, but
 their compatibility has not been verified. For general information about Total Commander, visit
 the [official Total Commander website](https://www.ghisler.com/).
+The examples assume the standard Windows paths and a Total Commander installation under
+`C:\totalcmd`. When copying them manually, replace every executable path with the actual absolute
+path. To protect the configuration against redirection of these programs, a setup tool must
+resolve the paths from trusted sources and store them without environment variables.
 
 xucRun can start a new elevated Total Commander instance according to its automatic account
 strategy. Members of the Administrators group retain their account and are elevated through UAC
@@ -312,8 +362,8 @@ left path, right path, and active file panel:
 ```ini
 [em_TCStart_Elevated]
 button=%COMMANDER_PATH%\icons\Tcmadm64000.ico
-cmd=%comspec% /v:on /c
-param=SET "P=%P." & SET "L=%X%P." & SET "R=%X%T." & SET Active=L & (IF "!P!" == "!R!" SET Active=R) & "%|ProgramFiles|\xucRun\xucRun.exe" "%|COMMANDER_PATH|\TOTALCMD64.EXE" /L="!L!" /R="!R!" /P=!Active!
+cmd="C:\Windows\System32\cmd.exe" /v:on /c
+param=SET "P=%P." & SET "L=%X%P." & SET "R=%X%T." & SET Active=L & (IF "!P!" == "!R!" SET Active=R) & "C:\Program Files\xucRun\xucRun.exe" "C:\totalcmd\TOTALCMD64.EXE" /L="!L!" /R="!R!" /P=!Active!
 menu=Start TC elevated through xucRun; Administrators-group members retain their account, standard users switch accounts
 iconic=1
 
@@ -337,8 +387,8 @@ and active file panel:
 ```ini
 [em_TCStart_System]
 button=%COMMANDER_PATH%\icons\Tcmadm64000.ico
-cmd="%ProgramFiles%\xucRun\xucRun.exe"
-param="/hidden-monitor "%|ComSpec|" /v:on /c SET "P=%P." & SET "L=%X%P." & SET "R=%X%T." & SET Active=L & (IF "!P!" == "!R!" SET Active=R) & "%|ProgramFiles|\xucRun\xucRun.exe" /system "%|COMMANDER_EXE|" "/L=!L!" "/R=!R!" "/P=!Active!""
+cmd="C:\Program Files\xucRun\xucRun.exe"
+param="/hidden-monitor "C:\Windows\System32\cmd.exe" /v:on /c SET "P=%P." & SET "L=%X%P." & SET "R=%X%T." & SET Active=L & (IF "!P!" == "!R!" SET Active=R) & "C:\Program Files\xucRun\xucRun.exe" /system "C:\totalcmd\TOTALCMD64.EXE" "/L=!L!" "/R=!R!" "/P=!Active!""
 menu=Start Total Commander as LocalSystem through xucRun
 iconic=1
 ```
@@ -367,9 +417,9 @@ Commander variables and quoting unchanged:
 
 ```ini
 [em_TCStart_Account]
-button=%COMMANDER_EXE%
-cmd="%ProgramFiles%\xucRun\xucRun.exe"
-param="/hidden-monitor "%|ComSpec|" /v:on /c SET "P=%P." & SET "L=%X%P." & SET "R=%X%T." & SET Active=L & (IF "!P!" == "!R!" SET Active=R) & "%|ProgramFiles|\xucRun\xucRun.exe" /user:<Account> "%|COMMANDER_EXE|" "/L=!L!" "/R=!R!" "/P=!Active!""
+button=C:\totalcmd\TOTALCMD64.EXE
+cmd="C:\Program Files\xucRun\xucRun.exe"
+param="/hidden-monitor "C:\Windows\System32\cmd.exe" /v:on /c SET "P=%P." & SET "L=%X%P." & SET "R=%X%T." & SET Active=L & (IF "!P!" == "!R!" SET Active=R) & "C:\Program Files\xucRun\xucRun.exe" /user:<Account> "C:\totalcmd\TOTALCMD64.EXE" "/L=!L!" "/R=!R!" "/P=!Active!""
 menu=Launch Total Commander as <Account>
 iconic=1
 ```
@@ -411,6 +461,8 @@ separate command in `usercmd.ini` and a corresponding `MENUITEM`.
 
 ## Account selection and privilege mode
 
+### Automatic account selection and switches
+
 Account selection and privilege mode are separate decisions. Without a user switch, xucRun uses
 the requested privilege mode to determine a suitable current user context or target account with
 stored xucRun credentials. If exactly one account matches, it is selected automatically; if
@@ -425,6 +477,8 @@ several match, a selection dialog is shown.
 | `xucRun.exe /user-elevated <Program> [Arguments ...]` | use the current account when it is a member of the local Administrators group and request UAC elevation if necessary; otherwise select a suitable account with stored xucRun credentials |
 | `xucRun.exe /user-elevated:* <Program> [Arguments ...]` | always select an enabled local account that is a member of the local Administrators group and start elevated |
 | `xucRun.exe /user-elevated:<Account> <Program> [Arguments ...]` | use a specific account and start elevated; abort if it is not a member of the local Administrators group |
+
+### First use and account selection
 
 The [short demonstration video about launching under another user
 account](docs/media/xucRun-other-user-profile.mp4) (38 seconds, MP4, English user interface) first
@@ -479,6 +533,8 @@ under the previously selected standard account.
 Stored credentials do not replace a required Windows UAC confirmation. For details, see
 [Relationship between xucRun approvals and Windows UAC](#relationship-between-xucrun-approvals-and-windows-uac).
 
+### Launching under a more restricted account
+
 In addition to starting programs with elevated privileges, xucRun also supports the opposite use
 case: a program can run without elevation under another, deliberately more restricted account.
 For example, an application can run under a dedicated standard account with narrower file or
@@ -532,7 +588,7 @@ authorization.
 | `xucRun.exe /resetapprovals[:<Account>]` | reset approvals |
 | `xucRun.exe /system [<Application> [Arguments...]]` | start a local application or replacement shell as `LocalSystem` |
 | `xucRun.exe /trustedinstaller [<Application> [Arguments...]]` | start a local application or replacement shell with `LocalSystem` privileges and the TrustedInstaller service identity |
-| `xucRun.exe /info` | show version, copyright, signing certificate, broker status, and current configuration |
+| `xucRun.exe /info` | show version, copyright, Apache License 2.0, signing certificate, broker status, and current configuration |
 | `xucRun.exe /admin-status` | show and manage data for all Windows users with elevation |
 | `xucRun.exe /backup` | manage local backups |
 | `xucRun.exe /audit` | run security diagnostics |
@@ -604,8 +660,8 @@ If xucRun cannot establish the required TrustedInstaller identity, the launch fa
 fallback to a normal `/system` launch.
 
 ```cmd
-xucRun.exe /system "%SystemRoot%\regedit.exe" /m
-xucRun.exe /trustedinstaller "%SystemRoot%\regedit.exe"
+xucRun.exe /system "C:\Windows\regedit.exe" /m
+xucRun.exe /trustedinstaller "C:\Windows\regedit.exe"
 ```
 
 Use both modes only for deliberate maintenance and diagnostic work. The TrustedInstaller identity
@@ -634,9 +690,9 @@ to that account. The context menu provides the same action; it is unavailable fo
 approvals.
 
 Delete actions remain exclusively on the visible buttons below the tables. A selected row can be
-deleted from either view. The credential view can also delete all displayed credentials; their
-account-bound approvals are removed with them, while profile-wide approvals that apply to every
-target account of the current Windows user remain stored. The approval view can delete all
+deleted from either view. The credential view can also delete all displayed credentials. Deleting
+credentials also removes their account-bound approvals, while profile-wide approvals that apply to
+every target account of the current Windows user remain stored. The approval view can delete all
 displayed approvals. Each deletion requires a separate confirmation, and the selected-row action
 remains disabled until a row is selected.
 
@@ -649,8 +705,7 @@ remains disabled until a row is selected.
 ![Active program approvals](docs/en/images/approvals.png)
 
 Without an account name, `/deletecred` presents a selection and asks for confirmation before
-deletion. Deleting an account also removes approvals bound to that account. Profile-wide approvals
-for all accounts remain in place.
+deletion. The same approval deletion rules described above apply.
 
 Use `/resetapprovals` to select and remove individual or multiple approvals. `/clear-all` is the
 administrative cleanup command for active broker-managed data. It must be run elevated and, after
@@ -665,47 +720,14 @@ backups are retained and can be removed separately with `/backup-delete-all`.
 For a computer-wide overview, `/admin-status` displays the stored xucRun data of all Windows users
 and provides the available administrative cleanup actions. Double-clicking a row or choosing
 **Show details...** from its context menu opens the applicable nonempty credential or approval
-fields for selection and copying. Credential details and approvals tied to a specific target
-account show the target account SID so that the account can be identified unambiguously.
-Approval details also include the complete target hash when present.
+fields for selection and copying. The detail rules for SIDs and hashes described above also apply.
 
 ![Administrative status for all users](docs/en/images/administrative-status.png)
 
-## Motivation and purpose
-
-The preceding sections show how xucRun runs individual programs, commands, and scripts under a
-selected account and, where applicable, with elevated privileges. The motivation behind this
-workflow is the deliberate use of a standard account for everyday work while retaining practical
-access to occasional administrative tasks.
-
-xucRun is intended for experienced Windows users who administer their own computer interactively
-or through their own scripts. When an application or file manager reaches a permission boundary,
-the user should be able to continue the specific task without signing in to a separate
-administrator session and without entering an account name and password again for every matching
-operation. After the one-time setup, a single confirmation click should normally be sufficient.
-
-The first invocation should not require every prerequisite to have been configured in advance.
-The user can issue the intended program start directly; xucRun requests a missing account
-selection, credentials, or approval as part of that invocation. Matching credentials and
-approvals can then be reused for later invocations.
-
-Windows already provides the underlying operations for starting programs under another account
-and requesting administrative rights. xucRun's purpose is to combine them in one workflow and add
-controlled approvals for stored credentials. This convenience introduces additional risks.
-Users who do not want to store and reuse credentials should use native alternatives such as Fast
-User Switching instead.
-
-Beyond this core workflow, the additional launch modes for `LocalSystem` and the TrustedInstaller
-service identity are intended for specific maintenance and diagnostic tasks. They extend xucRun's
-capabilities but are neither its starting point nor its ordinary use case.
-
-How this approach differs from Windows UAC, `runas`, Windows Sudo, and other solutions is
-described in the following section.
-
 ## Comparison with Windows features and other solutions
 
-The following options overlap with individual parts of the workflow described above, but use
-different account, session, credential, and approval models.
+The following Windows features and other solutions cover individual aspects of xucRun. They
+differ in whether and how they handle account switching, sessions, credentials, and approvals.
 
 ### Fast User Switching
 
@@ -758,7 +780,8 @@ the password again. However, `runas.exe` has several limitations:
   privileges unless elevation is requested separately.
 - After `/savecred`, the account whose credentials were stored can be used for further program
   starts without another confirmation. There is no mandatory approval and no binding to
-  particular programs, file hashes, arguments, or working directories.
+  particular programs, file hashes, arguments, or working directories. xucRun instead requires a
+  suitable explicit approval before stored credentials are used.
 - `runas.exe` does not automatically select a suitable account whose credentials were stored with
   `/savecred` and provides no integrated management of approvals with different scopes or
   expiration periods.
@@ -780,7 +803,7 @@ equivalent using `runas.exe /savecred` and a separate elevation tool could look 
 tool supports the syntax `elevate.exe <Program> [Arguments ...]`:
 
 ```cmd
-runas.exe /savecred /user:Administrator "elevate.exe %windir%\System32\mmc.exe %windir%\System32\devmgmt.msc"
+runas.exe /savecred /user:Administrator "elevate.exe C:\Windows\System32\mmc.exe C:\Windows\System32\devmgmt.msc"
 ```
 
 The exact syntax depends on the selected elevation tool. In this tool chain, the account name must
@@ -791,18 +814,13 @@ program and its arguments separate within one invocation.
 A more complex example creates a firewall rule for a program whose path contains spaces:
 
 ```cmd
-xucRun.exe "%windir%\System32\netsh.exe" advfirewall firewall add rule name="Local example server" dir=in action=allow program="C:\Program Files\ExampleServer\server.exe" enable=yes profile=private
+xucRun.exe "C:\Windows\System32\netsh.exe" advfirewall firewall add rule name="Local example server" dir=in action=allow program="C:\Program Files\ExampleServer\server.exe" enable=yes profile=private
 ```
 
 Here, `netsh.exe` receives several key-value arguments as well as a rule name and a program path
 containing spaces. A toolchain consisting of `runas.exe` and a separate elevation tool would
 therefore be considerably more complex; its reliable use with special characters would also
 depend on the specific elevation tool and its quoting rules.
-
-After the password is entered once, `runas.exe /savecred /user:Administrator` can use the same
-account whose credentials were stored for other programs without requesting the password or a
-mandatory confirmation again. xucRun instead requires a suitable explicit approval before stored
-credentials are used.
 
 `runas.exe /savecred` and xucRun use separate, incompatible credential storage. An xucRun approval
 can be bound closely to the calling user account, the target account, the participating programs
@@ -897,6 +915,8 @@ be reused.
 
 ![xucRun approval dialog on separate desktop](docs/en/images/approval-dialog.png)
 
+#### Dialog details and approval duration
+
 The differentiated approval dialog allows the approval duration, program and invocation binding,
 and included target accounts to be adapted to the specific use case and desired level of
 protection. Its fixed header above the scrollable launch details identifies the xucRun client path
@@ -922,6 +942,8 @@ SHA-256 identity. The available approval durations are:
 - until sign-out,
 - permanently.
 
+#### Existing approvals and program changes
+
 If the current launch differs from approvals already stored for the same target program, the
 scrollable details summarize up to four of the most relevant approvals and name the differing
 bindings, such as the program file, target account, elevation mode, arguments, working directory,
@@ -944,6 +966,8 @@ to **"Exactly this invocation"** approvals; their argument, working-directory, v
 direct-script bindings remain unchanged.
 
 ![Approval after a program hash has changed](docs/en/images/program-hash-change-approval.png)
+
+#### Invocation and script binding
 
 With **"Exactly this invocation,"** a reusable approval can additionally be bound to the exact
 arguments, the working directory, and whether the program is started visibly or hidden. Any change
@@ -982,6 +1006,8 @@ only with such a safely bound direct script. In particular, `-Command`, interact
 and other forms not recognized as direct `-File` execution can be approved only once or
 deliberately with a broader approval scope.
 
+#### Limits of an approval
+
 For other interpreters, if no direct script with its path and SHA-256 hash is shown,
 "Exactly this invocation" still binds the program file, arguments, working directory, and the
 setting for a visible or hidden launch, but no additional program or script contents. Programs,
@@ -1005,9 +1031,10 @@ generated are still not generally hashed. The approval binds the resulting xucRu
 the script, shortcut, or configuration file from which it originated. Dynamically loaded scripts,
 modules, configuration files, plugins, program inputs, and downstream programs are likewise not
 automatically included. Such programs and files, as well as directories through which they could
-be replaced, must therefore remain appropriately protected. An existing xucRun approval is not a
-substitute for this protection. The other broker checks, particularly those for the account,
-requested privileges, visibility, target path, and target-program hash, remain effective.
+be replaced, must therefore remain appropriately protected; an xucRun approval is not a substitute
+for [protecting fixed invocations](#protecting-fixed-invocations). The other broker checks,
+particularly those for the account, requested privileges, visibility, target path, and
+target-program hash, remain effective.
 
 Privileges do not end when a window is closed. Processes started by a program that was launched
 through xucRun keep its account and privileges and can continue to run in the background after
@@ -1053,7 +1080,7 @@ xucRun is intended for experienced private users and developers on self-managed 
 personal development and test systems. It is not a solution for unattended elevation, centralized
 privilege management, or systems requiring an elevated level of protection.
 
-> **Important security notice:** xucRun uses Windows APIs to store credentials. For xucRun to
+> **Important security notices:** xucRun uses Windows APIs to store credentials. For xucRun to
 > start a program under another user account, however, xucRun
 > must process the required credentials temporarily. Complete protection against reading or
 > misuse by sufficiently privileged malware or an already compromised system therefore cannot be
@@ -1066,6 +1093,8 @@ privilege management, or systems requiring an elevated level of protection.
 > required privileges. Scripts, shortcuts, scheduled tasks, and configuration files that invoke
 > xucRun or provide its parameters must also be trusted and protected against unauthorized
 > modification.
+> These security notices are not exhaustive; not all risks and security vulnerabilities can be
+> anticipated or ruled out.
 > To the extent permitted by law, the author and contributors accept
 > no liability for damage, data loss, or other consequences arising from the use or incorrect use
 > of xucRun, software defects or security vulnerabilities, malware, or a compromised system. This
@@ -1073,6 +1102,8 @@ privilege management, or systems requiring an elevated level of protection.
 > warranty and limitation of liability in the [Apache License 2.0](LICENSE) govern.
 
 ## Broker service security model
+
+### The broker's role and trust boundary
 
 One possible alternative to a broker service would be for the normal client alone to store the
 credentials under cryptographic protection. Without a separate privileged component, decryption
@@ -1091,17 +1122,22 @@ account, with which arguments, and with which privileges.
 xucRun therefore separates this security-sensitive capability into a privileged broker service.
 Only the broker stores and decrypts credentials, performs the Windows logon, and starts the
 permitted program. It verifies the actual caller and binds credential use to the verified context
-of the specific program start. The encrypted stored credentials and their internal associations
-are also not provided to the normal client. They reside in storage protected by Windows for the
-system account and are additionally bound to that account on the local computer. A normal user
-process therefore cannot decrypt them in its own security context. The normal client receives
-neither the stored password nor a permission with which it could start programs under the target
-account itself. If a required check fails, no program is started with the stored credentials;
-there is no fallback to client-side decryption.
+of the specific program start. The broker stores the password data as generic credentials in the
+Windows Credential Manager of the `LocalSystem` account. They therefore do not appear in the
+signed-in user's Credential Manager. Before storage, xucRun additionally encrypts them with a
+protection mechanism built into Windows. The binding is configured so that Windows can decrypt the
+data only in the security context of `LocalSystem` on the same computer. The internal credential
+associations are also not provided to the normal client. A normal user process therefore cannot
+decrypt the password data in its own security context. The normal client receives neither the
+stored password nor a permission with which it could start programs under the target account
+itself. If a required check fails, no program is started with the stored credentials; there is no
+fallback to client-side decryption.
 
 The service used for this purpose runs under the Windows `LocalSystem` account, has extensive
 privileges, and therefore itself increases the security-relevant attack surface. This additional
 security boundary requires systematic protection of the broker.
+
+### Caller and launch-target validation
 
 The broker does not trust identity, path, or approval information merely asserted by a client. It
 derives the calling process, user, Windows session, and privilege level from the actual local
@@ -1121,6 +1157,8 @@ elevated administrator privileges. A copied identifier or a process identity mer
 the client is not sufficient. Different xucRun components also receive only the functions they
 require. For example, the optional Tray can retrieve status and list data, but it cannot start
 programs, change credentials, or make approval decisions.
+
+### Hardening and credential protection
 
 The broker and its installed files are additionally hardened against replacement and unintended
 extension. Before entering productive operation, the broker checks, among other properties, its
@@ -1154,6 +1192,8 @@ Approval Helper sends the password directly to the broker over the authenticated
 and then overwrites its own memory areas containing the password. The normal xucRun client does
 not receive the password in this workflow either.
 
+### Service behavior and residual risks
+
 The broker is configured as a demand-start Windows service and is not started for status queries
 alone. After actual use, it remains active until it is explicitly stopped, Windows shuts down, or
 the service fails. While idle, it keeps no stored passwords in clear text and uses practically no
@@ -1171,8 +1211,8 @@ as a deliberately chosen and hardened security boundary, not as an absolute secu
 
 ## Installation overview
 
-Installation requires a complete xucRun package. The graphical installer signs all installable
-package files consistently on the target computer with a local xucRun certificate.
+The graphical installer signs the program files and machine installer consistently on the target
+computer with a local xucRun certificate.
 
 The public binary ZIP is a complete installation package, but it is not a portable application
 package. Do not copy individual EXE or DLL files from it to an arbitrary directory and treat that
@@ -1180,6 +1220,8 @@ as an installation. Use either the included graphical installer or the script-ba
 described in the [installation guide](docs/en/INSTALLATION.md). In addition to the program files,
 both methods configure the protected installation path, local signing certificate, broker service
 and its authorization binding, configuration, and uninstall support.
+Both methods also install `LICENSE-xucRun.txt` and `NOTICE-xucRun.txt` in
+`%ProgramFiles%\xucRun\Licenses`; these text files are not Authenticode-signed.
 
 ### Local signing certificate
 
@@ -1189,11 +1231,12 @@ signed files. The broker accepts security-sensitive requests only from matching 
 components.
 
 The public package does not contain a shared private key and is not signed with a commercially
-issued, publicly trusted publisher certificate. Such a key would allow every recipient to create
-files that appear to have the same identity. Instead, the installer creates a unique self-signed
-certificate on the target computer or reuses its existing valid xucRun certificate. The private
-key is non-exportable. This establishes only local technical trust and does not prove the public
-package's origin; therefore, verify the release checksum before starting the installer.
+issued, publicly trusted publisher certificate. A private key included in the package would allow
+every recipient to create files that appear to have the same identity. For the local installation,
+the installer creates a unique self-signed certificate on the target computer or reuses its
+existing valid xucRun certificate. The private key is non-exportable. This establishes only local
+technical trust and does not prove the public package's origin; therefore, verify the release
+checksum before starting the installer.
 
 The standard certificate is named `CN=xucRun Local Signing (<COMPUTERNAME>)`. It is stored in
 `LocalMachine\My` with its private key and added to `LocalMachine\Root` and
@@ -1202,20 +1245,21 @@ including its private key and trust entries, is removed when xucRun is uninstall
 
 ### Graphical installation
 
-xucRun is a non-commercial open-source project. The provided installer is currently not
-signed by a publicly trusted publisher. Windows may therefore report an unknown publisher when
-it is first started.
+Windows may report an unknown publisher when the installer is first started.
 
 The easiest installation method is
 `xucRun-Installer-<Version>-x64.exe`, for example
-`xucRun-Installer-0.9.1.6-x64.exe`. Before starting it, obtain the file only from the
+`xucRun-Installer-0.9.1.7-x64.exe`. Before starting it, obtain the file only from the
 [official xucRun releases](https://github.com/HT64/xucRun/releases), compare its SHA-256 checksum
 with the checksum published there, and verify any available Authenticode signature.
 
 When started, Windows User Account Control requests the required administrator rights. The
 graphical interface then offers a choice of application language and machine PATH behavior. The
-installer reuses the existing valid local xucRun certificate or creates a new one and displays its
-validity period and fingerprint.
+installer displays the validity period and fingerprint of the local xucRun certificate. Every
+installation and update requires users to agree to the license terms and confirm that they
+understand the security information.
+The installer provides the license text, notices, and this README's status and security notices
+offline on separate tabs. A link opens this README.
 
 ![xucRun graphical installer](docs/en/images/installer.png)
 
@@ -1233,6 +1277,16 @@ Before changing xucRun versions or uninstalling it, remove xucRun Tray through i
 uninstall entry; afterward, install the Tray release with the same new version. Tray can remain
 installed when reinstalling the same matching version.
 
+When repairing the same Core version, the installer reuses the existing valid local xucRun
+certificate and confirms that the matching Tray version can remain installed.
+
+![Repairing the same xucRun version with a compatible Tray installation](docs/en/images/repair-installation.png)
+
+If the installer instead detects a Tray version that does not match the Core package, it blocks
+installation and asks users to uninstall Tray first.
+
+![Core update blocked by an incompatible Tray version](docs/en/images/incompatible-tray-update.png)
+
 To update xucRun, start the versioned graphical installer from the newer package. It reuses the
 existing valid local xucRun certificate. Stored credentials, approvals, and INI settings not
 managed by the installer are preserved.
@@ -1241,8 +1295,16 @@ Uninstall through **Installed apps**. Alternatively, no separate uninstallation 
 run the installed `Install-xucRun.ps1` under `%ProgramFiles%\xucRun` with `-Uninstall`:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass `
-  -File "$env:ProgramFiles\xucRun\Install-xucRun.ps1" `
+if (-not [Environment]::Is64BitProcess) {
+    throw 'Uninstallation requires 64-bit PowerShell.'
+}
+$programFilesDirectory = [Environment]::GetFolderPath(
+    [Environment+SpecialFolder]::ProgramFiles)
+$windowsPowerShell = Join-Path `
+    ([Environment]::SystemDirectory) `
+    'WindowsPowerShell\v1.0\powershell.exe'
+& $windowsPowerShell -NoProfile -ExecutionPolicy Bypass `
+  -File (Join-Path $programFilesDirectory 'xucRun\Install-xucRun.ps1') `
   -Uninstall
 ```
 
@@ -1251,12 +1313,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
 > metadata. It also removes the standard local xucRun certificate, including its private key and
 > trust entries.
 
-Before making the first change, uninstall requires explicit confirmation of this permanent
-deletion. Cancelling leaves the installation and its data unchanged.
+Before making the first change, normal uninstallation requires explicit confirmation of this
+permanent deletion. Cancelling leaves the installation and its data unchanged. A manual invocation
+with `-NoSuccessDialog` suppresses confirmation as well as success and error dialogs.
 
-If uninstall fails, xucRun writes a technical diagnostic log under
+If normal uninstallation fails, xucRun writes a technical diagnostic log when possible under
 `%ProgramData%\xucRun\InstallerLogs`; the error dialog shows the specific file path and can open
-the log folder. The log contains no stored passwords.
+the log folder. If the log cannot be written, the dialog reports this. The log contains no stored
+passwords.
 
 Both installation methods and the local test-signing instructions are described in detail in the
 [installation guide](docs/en/INSTALLATION.md).
@@ -1283,7 +1347,7 @@ Backups are stored separately from the active credentials and approvals under
 the computer. xucRun restores them only on the same computer; they are not a portable password
 export.
 
-Uninstalling xucRun also removes locally stored xucRun backups.
+[Uninstalling xucRun](#update-and-uninstall) also removes local backups.
 
 ## Troubleshooting
 
@@ -1373,8 +1437,8 @@ than appended to a setting.
   resolved log directory, xucRun appends to one dated log file per day but does not automatically
   rotate or delete client logs. These logs can contain program paths, account names, command
   lines, and target arguments. Do not pass passwords or other secrets as command-line arguments.
-- The broker always writes warnings, errors, and service and ACL startup messages to the Windows
-  Application event log under the `xucRunBroker` source. `BrokerInformationEvents=true`
+- The broker always writes warnings, errors, and service and ACL startup messages to the event log
+  described under [Troubleshooting](#troubleshooting). `BrokerInformationEvents=true`
   additionally logs routine information about pipe request processing there. If the setting is
   missing, empty, `false`, or has any other value, only these additional information events remain
   disabled. Changes take effect after the broker service is restarted; restarting the client or
@@ -1391,8 +1455,8 @@ The separately installed optional
 interface whose icon appears in the notification area of the Windows taskbar next to the clock. It
 is a separate project that displays information from xucRun and provides access to existing xucRun
 management functions. Its menu can set the machine-wide xucRun language to Automatic, German, or
-English. Running Tray instances restart after the change, and the setting applies to newly started
-xucRun processes.
+English. See [Configuration file and language](#configuration-file-and-language) for details
+about the setting's effect.
 
 The Tray is particularly helpful during initial setup, when checking the operating state, and when
 later changing credentials, approvals, language, logging, or broker state. xucRun and its broker
@@ -1412,13 +1476,16 @@ are documented above. Over the years, I combined freely available utilities and 
 commands in increasingly complex scripts. As this combination no longer fully met my requirements,
 I developed a dedicated native solution in C++.
 
-As more and more work went into what had originally been a tool for my own use, it eventually
-seemed a shame to keep it to myself. I therefore decided to publish it as a public open-source
-project on GitHub. That decision, however, created a substantial amount of additional work:
+xucRun may not be a tool the world has been waiting for, but for launching applications in a
+different user context—with or without elevation—it is something of a Swiss Army knife. As more
+and more work went into xucRun, it eventually seemed a shame to keep the tool to myself. I
+therefore decided to publish it as a public open-source project on GitHub. That decision, however,
+involved substantially more work:
 preparing xucRun for use by others and clearly explaining its intended use, internal workings, and
 limitations required systematically developing and refining its security model, the management of
 stored credentials and program approvals, configuration and diagnostic functionality, user
-interfaces and their dialogs, installers, localization, documentation, and automated tests.
+interfaces and their dialogs, installers, localization, user-oriented documentation, and automated
+tests.
 
 A significant part of this effort resulted from the aim of not achieving the additional
 convenience through a blanket, broad approval. Instead, users should be able to determine the
@@ -1426,19 +1493,19 @@ balance between convenience and narrow scope for their specific use case and und
 effect of their selection. This led, among other things, to the differentiated approval dialog
 described under [Approval dialog, duration, and scope](#approval-dialog-duration-and-scope).
 
-AI-assisted development tools helped me manage this additional workload as a sole developer. I used
-them in a supporting role across numerous interactive development steps. Throughout this process, I
-used successive development versions in my everyday computer work and continued developing xucRun
-based on that experience. Only after xucRun had reached what I considered an appropriate level of
-maturity in this way did I make the first public version available. The technical decisions and
-responsibility for the result remain mine.
+AI-assisted development tools helped me manage this additional development effort as a sole
+developer. I used them in a supporting role across numerous interactive development steps.
+Throughout this process, I used successive development versions in my everyday computer work and
+continued developing xucRun based on that experience. Only after xucRun had reached what I
+considered an appropriate level of maturity in this way did I make the first public version
+available. The technical decisions and responsibility for the result remain mine.
 
 The detailed discussion of security considerations may initially appear unusually critical,
 particularly when compared with a brief product description. It is, however, a deliberate
 consequence of publication: precisely because xucRun processes stored credentials and uses a
 privileged service, I considered it my responsibility, when deciding to publish it, to describe
 the associated security considerations, the safeguards implemented, and the remaining
-limitations in detail and in a way that can be understood. This level of detail should be
+limitations as thoroughly and clearly as I can. This level of detail should be
 understood neither as a claim that xucRun is less secure than tools with less detailed
 documentation nor as an assurance that all risks have been identified or eliminated.
 
@@ -1446,8 +1513,9 @@ I do not pursue commercial interests with xucRun. Nor do I intend to turn it int
 product and make commitments regarding a particular feature set, absence of defects, continued
 availability, support, or future development.
 
-I would be glad if xucRun proved as useful to other individual users as it has been to me. I would
-also be open to maintaining and developing xucRun together with others in the future.
+I would be glad if xucRun proved as useful to other individual users as it has been to me.
+Feedback and suggestions are welcome. Reports of potential problems help me improve xucRun
+further.
 
 ## Support the project
 
@@ -1472,7 +1540,8 @@ covered by the procedure and the required removal sequence.
 
 ## License
 
-xucRun is licensed under the Apache License 2.0. `LICENSE` and `NOTICE` are authoritative.
+xucRun is open source and is offered under the [Apache License 2.0](LICENSE).
+[NOTICE](NOTICE) contains attribution.
 
 External code contributions are not accepted at this time. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for details.
