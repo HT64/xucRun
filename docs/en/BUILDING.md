@@ -46,16 +46,20 @@ installer, complete ZIP archive, and public SHA-256 file:
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass `
   -File .\New-xucRun-Release.ps1 `
-  -ExpectedVersion 0.9.1.7
+  -ExpectedVersion 0.9.1.8
 ```
 
-The files are created under `artifacts\Release\0.9.1.7`:
+The files are created under `artifacts\Release\0.9.1.8`:
 
 ```text
-xucRun-Installer-0.9.1.7-x64.exe
-xucRun-0.9.1.7-x64.zip
+xucRun-Installer-0.9.1.8-x64.exe
+xucRun-0.9.1.8-x64.zip
 SHA256SUMS.txt
 ```
+
+The tag-triggered GitHub release workflow adds `BUILD-TOOLCHAIN.txt`. This file identifies the
+source commit and the Visual Studio, MSBuild, MSVC, and Windows SDK versions actually resolved for
+the build. Its SHA-256 checksum is also added to `SHA256SUMS.txt`.
 
 The release script deliberately rejects signed build outputs. Public releases are provided
 without a commercial publisher certificate; local signing takes place on the target computer
