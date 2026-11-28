@@ -286,8 +286,8 @@ function Assert-InstalledState {
         Assert-Condition (
             $versionInfo.CompanyName -eq 'HT64' -and
             $versionInfo.LegalCopyright -eq $expectedCopyright -and
-            $versionInfo.FileVersion -eq '0.9.1.8' -and
-            $versionInfo.ProductVersion -eq '0.9.1.8' -and
+            $versionInfo.FileVersion -eq '0.9.1.9' -and
+            $versionInfo.ProductVersion -eq '0.9.1.9' -and
             -not [string]::IsNullOrWhiteSpace($versionInfo.FileDescription) -and
             $versionInfo.OriginalFilename -eq $entry.OriginalFilename) `
             "Installed file metadata is incomplete: $($entry.Path)"
@@ -335,10 +335,10 @@ function Assert-InstalledState {
         [string]$uninstallKey.GetValue('DisplayName', '') -eq 'xucRun') `
         'The uninstall DisplayName is not xucRun.'
     Assert-Condition (
-        [string]$uninstallKey.GetValue('DisplayVersion', '') -eq '0.9.1.8') `
-        'The uninstall DisplayVersion is not 0.9.1.8.'
+        [string]$uninstallKey.GetValue('DisplayVersion', '') -eq '0.9.1.9') `
+        'The uninstall DisplayVersion is not 0.9.1.9.'
     Assert-Condition (
-        [int]$uninstallKey.GetValue('InstallationContractVersion', 0) -eq 3) `
+        [int]$uninstallKey.GetValue('InstallationContractVersion', 0) -eq 4) `
         'The installation contract version is missing or invalid.'
     Assert-Condition (
         [string]$uninstallKey.GetValue('InstallDate', '') -match '^\d{8}$') `
@@ -354,10 +354,13 @@ function Assert-InstalledState {
     Assert-Condition (
         [int]$uninstallKey.GetValue('AddedToSystemPath', 0) -eq 1) `
         'The uninstall entry does not record the PATH registration.'
+    $systemPowerShell = Join-Path ([Environment]::SystemDirectory) `
+        'WindowsPowerShell\v1.0\powershell.exe'
+    $expectedUninstallCommand = ('"{0}" -NoProfile -WindowStyle Hidden ' +
+        '-ExecutionPolicy Bypass -File "{1}" -Uninstall') -f $systemPowerShell, $installedInstaller
     Assert-Condition (
-        [string]$uninstallKey.GetValue('UninstallString', '') -match
-        '(?i)powershell\.exe .*?-WindowStyle Hidden .*?-Uninstall') `
-        'The uninstall entry does not hide its PowerShell host.'
+        [string]$uninstallKey.GetValue('UninstallString', '') -eq $expectedUninstallCommand) `
+        'The uninstall entry does not launch the installed script with the system PowerShell path.'
     Assert-Condition (Test-SystemPathEntry) `
         'The installation directory is not registered exactly once in the system PATH.'
     Assert-Condition (Test-SystemPathValueKind) `

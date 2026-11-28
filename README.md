@@ -10,13 +10,13 @@ Approach: Presents the shortest safe path to a first launch, then links to canon
 
 **Documentation:** [Installation](docs/en/INSTALLATION.md) |
 [Using xucRun](docs/en/USAGE.md) | [Reference](docs/en/REFERENCE.md) |
-[Security model](docs/en/SECURITY_MODEL.md) | [Build instructions](docs/en/BUILDING.md)
+[Security model](docs/en/SECURITY_MODEL.md) | [Comparison](docs/en/COMPARISON.md) |
+[Build instructions](docs/en/BUILDING.md)
 
 **xucRun** stands for **eXecute Under User Context**.
 
-> **Status:** xucRun is actively maintained and continues to evolve. It has been proven in
-> practical use on the author's Windows 10 and Windows 11 systems. Further changes are possible,
-> and defects cannot be ruled out.
+**Project status:** xucRun is actively maintained.<br>
+**License:** [Apache License 2.0](LICENSE)
 
 ## Overview
 
@@ -41,7 +41,7 @@ use usually requires only the program and its arguments. The
 [security model](docs/en/SECURITY_MODEL.md) explains the account separation, authorization model,
 safeguards, and remaining risks.
 
-## When xucRun is useful
+## When to use xucRun
 
 A user who already works from an account in the local Administrators group and only wants to
 occasionally elevate programs under that same account can normally use Windows UAC or Sudo for
@@ -53,27 +53,30 @@ decisions.
 
 xucRun is intended for experienced Windows users who understand Windows accounts, UAC, and
 permissions. The
-[comparison and decision guidance](docs/en/SECURITY_MODEL.md#comparison-with-windows-features-and-other-solutions)
+[comparison and decision guidance](docs/en/COMPARISON.md)
 explains how it differs from Fast User Switching, UAC, Sudo for Windows, `runas.exe /savecred`,
 and other approaches.
 
 ## Install xucRun
 
-1. Download the current x64 package or graphical installer from the
-   [official release](https://github.com/HT64/xucRun/releases/latest).
-2. Compare the downloaded file's SHA-256 hash with `SHA256SUMS.txt` from the release.
+1. Download the current x64 package or graphical installer from
+   [Releases](https://github.com/HT64/xucRun/releases/latest).
+2. Optionally compare the downloaded file's SHA-256 hash with `SHA256SUMS.txt` from the release.
+   If the hashes differ, do not run the file.
 3. Run `xucRun-Installer-<Version>-x64.exe` and approve the Windows UAC request.
-4. Optionally let the installer add xucRun to the machine-wide PATH so that `xucRun.exe` works
+4. Optionally let the installer add xucRun to the machine-wide PATH so that `xucrun` works
    without an absolute path in interactive commands.
 
-Windows may report an unknown publisher on first launch because the public installer currently
-has no signature from a publicly trusted publisher. The installer creates or reuses a protected
+Windows may report an unknown publisher on first launch because the public installer is currently
+not Authenticode-signed. The installer creates or reuses a protected
 machine-local certificate and uses it to establish trust between the installed xucRun components.
 xucRun is not portable: Installation sets up a Windows service, protected access permissions, and
 a machine-local certificate that establishes trust between the components.
 
 ![Graphical xucRun installer](docs/en/images/installer.png)
 
+Windows PowerShell 5.1 is required for installation and uninstallation. Other PowerShell versions
+are not a substitute.
 The [installation guide](docs/en/INSTALLATION.md) contains package verification, prerequisites,
 graphical and script-based installation, updates, Tray compatibility, and uninstallation.
 
@@ -82,25 +85,28 @@ graphical and script-based installation, updates, Tray compatibility, and uninst
 After installation, open PowerShell or Command Prompt. The shortest typical invocation is:
 
 ```powershell
-xucRun.exe
+xucrun
 ```
 
 Without arguments, xucRun replaces a supported parent shell with the same shell in the
 automatically selected account and privilege context while preserving the working directory. The
-primary use case is to switch quickly from the current shell to the same shell type with elevated
-privileges. This works with Command Prompt (`cmd.exe`), Windows PowerShell (`powershell.exe`), and
-PowerShell 7 (`pwsh.exe`). The invocation contains neither a target-account name nor a password.
+primary use case is to switch quickly from the current shell to the same shell type running with
+elevated privileges under an administrator account. This works with Command Prompt (`cmd.exe`),
+Windows PowerShell (`powershell.exe`), and PowerShell 7 (`pwsh.exe`). The invocation contains
+neither a target-account name nor a password.
 
-[Open or download the short demonstration video](docs/media/xucRun-simple-elevation.mp4): It shows
-switching from a non-elevated shell to the same shell type with elevated privileges and the
-elevated launch of an individual program.
+The [short demonstration video](docs/media/xucRun-simple-elevation.mp4) shows this shell switch and
+the elevated launch of an individual program.
 
 Programs and their arguments can be started directly:
 
 ```powershell
-xucRun.exe powershell.exe -NoExit
-xucRun.exe regedit.exe
+xucrun powershell.exe -NoExit
+xucrun sc.exe stop ExampleService
 ```
+
+The second invocation stops a running service with administrator privileges. Replace
+`ExampleService` with the actual service name.
 
 When required information or confirmations are missing, xucRun requests them as needed:
 
@@ -131,16 +137,17 @@ specified.
 Open Windows administrative tools with elevated privileges from a standard-user session:
 
 ```cmd
-xucRun.exe /user-elevated "C:\Windows\System32\mmc.exe" "C:\Windows\System32\devmgmt.msc"
-xucRun.exe /user-elevated "C:\Windows\System32\mmc.exe" "C:\Windows\System32\diskmgmt.msc"
+xucrun /user-elevated "C:\Windows\System32\mmc.exe" "C:\Windows\System32\devmgmt.msc"
+xucrun /user-elevated "C:\Windows\System32\mmc.exe" "C:\Windows\System32\diskmgmt.msc"
 ```
 
+xucRun treats the respective `.msc` file as an argument to the explicitly identified `mmc.exe`.
+
 The first invocation opens Device Manager, and the second opens Windows Disk Management. Neither
-invocation contains the administrator account or its password. `/user-elevated` selects a suitable
-Administrators-group account and requests elevated privileges; xucRun treats the respective
-`.msc` file as an argument to the explicitly identified `mmc.exe`. The switch is not required when
-automatic account selection would already unambiguously choose a suitable Administrators-group
-account and start elevated.
+invocation contains the administrator account or its password. The examples use `/user-elevated`
+to explicitly request an elevated launch under a suitable account in the local Administrators
+group. **If automatic account selection already unambiguously results in such a launch, the switch
+can be omitted. This also applies to the examples below that use `/user-elevated`.**
 
 Open PowerShell under an account selected for this launch:
 
@@ -161,14 +168,14 @@ of the `MailUser` Windows account without requesting elevation:
     'C:\Program Files\Mozilla Thunderbird\thunderbird.exe'
 ```
 
-This example deliberately changes the Windows account without requesting elevation. Thunderbird
+This example specifically changes the Windows account without requesting elevation. Thunderbird
 uses the target account's profile, settings, and stored application sign-ins.
 
 Pass several structured arguments, including values and a path with spaces, directly to
 `netsh.exe`:
 
 ```cmd
-xucRun.exe /user-elevated "C:\Windows\System32\netsh.exe" advfirewall firewall add rule name="Local example server" dir=in action=allow program="C:\Program Files\ExampleServer\server.exe" enable=yes profile=private
+xucrun /user-elevated "C:\Windows\System32\netsh.exe" advfirewall firewall add rule name="Local example server" dir=in action=allow program="C:\Program Files\ExampleServer\server.exe" enable=yes profile=private
 ```
 
 xucRun keeps the target program and its arguments separate across the required process boundaries;
@@ -179,27 +186,37 @@ Graphical applications with multiple structured arguments can also be launched d
 example [Total Commander](https://www.ghisler.com/) with predefined panel paths:
 
 ```cmd
-xucRun.exe /user-elevated "C:\totalcmd\TOTALCMD64.EXE" /L="C:\Windows\System32\config" /R="C:\Program Files" /P=L
+xucrun /user-elevated "C:\totalcmd\TOTALCMD64.EXE" /L="C:\Windows\System32\config" /R="C:\Program Files" /P=L
 ```
 
 The same application can instead be opened without requested elevation under the `Robert` Windows
 account with that account's `%LOCALAPPDATA%` directory:
 
 ```cmd
-xucRun.exe /user:Robert "C:\totalcmd\TOTALCMD64.EXE" /L=^%LOCALAPPDATA^% /R="C:\Program Files" /P=L
+xucrun /user:Robert "C:\totalcmd\TOTALCMD64.EXE" /L=^%LOCALAPPDATA^% /R="C:\Program Files" /P=L
 ```
 
 The carets prevent `cmd.exe` from expanding `%LOCALAPPDATA%` in the calling account's context; the
 variable passes through xucRun unchanged, and the launched application expands it only after the
-account switch. This invocation is intended for interactive entry in `cmd.exe`.
+account switch.
+
+For specialized maintenance tasks, programs can also be launched as LocalSystem (`/system`) or
+with the TrustedInstaller identity (`/trustedinstaller`), so that no additional tools are needed
+for these special cases. For example, Registry Editor can be launched with the TrustedInstaller
+identity:
+
+```cmd
+xucrun /trustedinstaller regedit.exe
+```
+
+Both modes require administrator privileges and a separate confirmation for every invocation.
+[Guidance and examples](docs/en/REFERENCE.md#localsystem-and-trustedinstaller)
 
 Interactive commands may use executable short names. Scripts, shortcuts, scheduled tasks, and
 other fixed invocations should use the actual absolute paths of both `xucRun.exe` and the target
 program to reduce executable-search redirection risks. More examples, shell replacement, batch
 files, Explorer, desktop shortcuts, and one possible integration using custom commands in Total
-Commander are covered in [Using xucRun](docs/en/USAGE.md). The
-[comparison with other approaches](docs/en/SECURITY_MODEL.md#comparison-with-windows-features-and-other-solutions)
-explains the differences without assuming that one solution is best for every use case.
+Commander are covered in [Using xucRun](docs/en/USAGE.md).
 
 ## Credentials and approvals
 
@@ -208,23 +225,24 @@ the requested launch. Approvals can bind the target account, program, file hash,
 working directory, and other characteristics with different scopes and durations. Windows UAC
 remains a separate interactive step where required.
 
-Use `/showcred` and `/showapprovals` to inspect stored target accounts and active approvals. The
-complete management workflow is described in
-[Using xucRun](docs/en/USAGE.md#managing-credentials-and-approvals); the authorization model is
-described in the [security model](docs/en/SECURITY_MODEL.md#approvals-and-windows-uac).
+Use `/showcred` and `/showapprovals` to inspect stored target accounts and active approvals.
+[Using xucRun](docs/en/USAGE.md#managing-credentials-and-approvals) describes how to view and
+manage stored credentials and approvals. The
+[security model](docs/en/SECURITY_MODEL.md#approvals-and-windows-uac) explains the underlying
+authorization model.
 
 ## Important commands
 
 | Command | Purpose |
 |---|---|
-| `xucRun.exe [<program> [arguments...]]` | launch a program or replace a supported parent shell |
-| `xucRun.exe /addcred [<account>]` | optionally store credentials before the first program launch |
-| `xucRun.exe /showcred` | show accounts with stored xucRun credentials |
-| `xucRun.exe /showapprovals` | show active approvals |
-| `xucRun.exe /backup` | manage local backups |
-| `xucRun.exe /info` | show version, signing, broker, and configuration information |
-| `xucRun.exe /audit` | run the security diagnostics |
-| `xucRun.exe /help` | show the complete built-in help |
+| `xucrun [<program> [arguments...]]` | launch a program or replace a supported parent shell |
+| `xucrun /addcred [<account>]` | optionally store credentials before the first program launch |
+| `xucrun /showcred` | show accounts with stored xucRun credentials |
+| `xucrun /showapprovals` | show active approvals |
+| `xucrun /backup` | manage local backups |
+| `xucrun /info` | show version, signing, broker, and configuration information |
+| `xucrun /audit` | run the security diagnostics |
+| `xucrun /help` | show the complete built-in help |
 
 The [command and configuration reference](docs/en/REFERENCE.md) documents all switches, advanced
 LocalSystem and TrustedInstaller launches, exit codes, backups, configuration, and diagnostics.
@@ -232,30 +250,22 @@ LocalSystem and TrustedInstaller launches, exit codes, backups, configuration, a
 ## Requirements and security information
 
 xucRun supports x64 editions of Windows 10 and Windows 11 and requires the Microsoft Visual C++
-Redistributable v14 for x64. It is intended for trusted, self-managed systems without elevated
-protection requirements. Use dedicated target accounts with only the permissions they need where
-practical.
+Redistributable v14 for x64.
 
-> **Important security notices:** xucRun uses Windows APIs to store credentials. For xucRun to
-> start a program under another user account, however, xucRun
-> must process the required credentials temporarily. Complete protection against reading or
-> misuse by sufficiently privileged malware or an already compromised system therefore cannot be
-> guaranteed. The source code of xucRun is
-> disclosed so that the implemented technical measures, their limits, and the remaining
-> risks can be understood and independently reviewed. Disclosure alone is neither a security
-> guarantee nor evidence of an independent security audit. Use xucRun at your own responsibility.
-> xucRun should be used only on trusted, self-managed systems that do not require an elevated level
-> of protection, and preferably with dedicated target accounts having the minimum
+Windows UAC must remain enabled system-wide. Elevated cross-account launches additionally require
+Windows Admin Approval Mode for the selected administrator account, particularly the built-in
+`Administrator` account. The
+[requirements and intended use](docs/en/SECURITY_MODEL.md#requirements-and-intended-use) section
+explains the configuration and its system-wide effects.
+
+> **Protection boundaries:** xucRun uses Windows APIs to store credentials and must process them
+> temporarily to start a program under another user account. It cannot provide complete protection
+> against reading or misuse by sufficiently privileged malware or an already compromised system.
+> xucRun should therefore be used only on trusted, self-managed systems that do not require an
+> elevated level of protection, and preferably with dedicated target accounts having the minimum
 > required privileges. Scripts, shortcuts, scheduled tasks, and configuration files that invoke
 > xucRun or provide its parameters must also be trusted and protected against unauthorized
 > modification.
-> These security notices are not exhaustive; not all risks and security vulnerabilities can be
-> anticipated or ruled out.
-> To the extent permitted by law, the author and contributors accept
-> no liability for damage, data loss, or other consequences arising from the use or incorrect use
-> of xucRun, software defects or security vulnerabilities, malware, or a compromised system. This
-> includes, in particular, the loss, disclosure, or misuse of credentials. The disclaimer of
-> warranty and limitation of liability in the [Apache License 2.0](LICENSE) govern.
 
 The complete [security model](docs/en/SECURITY_MODEL.md) documents the broker trust boundary,
 caller and launch-target validation, credential protection, fixed-invocation risks, and residual

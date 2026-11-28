@@ -183,15 +183,8 @@ namespace xucrun::elevated_wrapper
 			 preparedArguments.find(L"-noexit") != std::wstring::npos))
 		{
 			client_logging::Write(L"Info", L"[Wrapper mode] PowerShell with -NoExit detected, injecting Set-Location");
-			std::wstring escapedWorkDir = preparedWorkingDirectory;
-			size_t pos = 0;
-			while ((pos = escapedWorkDir.find(L"'", pos)) != std::wstring::npos)
-			{
-				escapedWorkDir.replace(pos, 1, L"''");
-				pos += 2;
-			}
-
-			const std::wstring setLocationCmd = L"Set-Location '" + escapedWorkDir + L"'";
+			const std::wstring setLocationCmd =
+				command_line::BuildPowerShellSetLocationCommand(preparedWorkingDirectory);
 			size_t commandPos = preparedArguments.find(L"-Command");
 			if (commandPos == std::wstring::npos)
 				commandPos = preparedArguments.find(L"-command");

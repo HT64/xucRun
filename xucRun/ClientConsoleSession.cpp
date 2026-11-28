@@ -128,7 +128,9 @@ namespace xucrun::console_session
 				command_line::EscapeArgument(workingDirectory) + L"\"";
 		case process_context::ParentShellType::PowerShell:
 		case process_context::ParentShellType::PowerShellCore:
-			return L"-NoExit -Command \"Set-Location '" + workingDirectory + L"'\"";
+			return L"-NoExit -Command \"" +
+				command_line::BuildPowerShellSetLocationCommand(workingDirectory) +
+				L"\"";
 		default:
 			return L"";
 		}

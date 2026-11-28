@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <set>
 #include <vector>
 
 namespace
@@ -46,6 +47,26 @@ namespace
 			L"security policy could not be applied or verified. Path: " + path +
 			L". Original Windows error: " + std::to_wstring(originalError) +
 			L". Run xucRun /audit.";
+		OutputDebugStringW((L"xucRunBroker: " + message + L"\n").c_str());
+		HANDLE source = RegisterEventSourceW(nullptr, L"xucRunBroker");
+		if (!source)
+			return;
+		const wchar_t* strings[] = { message.c_str() };
+		ReportEventW(source, EVENTLOG_WARNING_TYPE, 0, 1,
+			nullptr, 1, 0, strings, nullptr);
+		DeregisterEventSource(source);
+	}
+
+	// Logs each ignored foreign metadata file once per service run; callers hold the store
+	// lock. Such a file cannot grant access because credential targets are derived from the
+	// requesting SIDs, but it must not make the whole store unreadable either.
+	void ReportForeignMetadataOnce(const std::wstring& name)
+	{
+		static std::set<std::wstring> reported;
+		if (!reported.insert(name).second)
+			return;
+		const std::wstring message = L"Ignored credential metadata file " + name +
+			L" because it was not created by the broker. Run xucRun /audit.";
 		OutputDebugStringW((L"xucRunBroker: " + message + L"\n").c_str());
 		HANDLE source = RegisterEventSourceW(nullptr, L"xucRunBroker");
 		if (!source)
@@ -437,6 +458,14 @@ namespace
 	{
 		if (ReadExistingRecord(directory, name, record, error))
 			return true;
+		// A file of this name that the broker did not create is replaced by the real record.
+		if (error == ERROR_INVALID_OWNER)
+		{
+			ReportForeignMetadataOnce(name);
+			if (!xucrun::broker_directory::DeleteFile(directory, name, true, error))
+				return false;
+			error = ERROR_FILE_NOT_FOUND;
+		}
 		if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
 			return false;
 
@@ -614,8 +643,18 @@ namespace
 			std::wstring ownerSid;
 			std::wstring accountSid;
 			std::wstring expectedName;
-			if (!ReadRecordFile(directory, file.name, record, error) ||
-				!ParseRecord(record, ownerSid, accountSid) ||
+			if (!ReadRecordFile(directory, file.name, record, error))
+			{
+				if (error == ERROR_INVALID_OWNER)
+				{
+					ReportForeignMetadataOnce(file.name);
+					continue;
+				}
+				error = ERROR_INVALID_DATA;
+				entries.clear();
+				return false;
+			}
+			if (!ParseRecord(record, ownerSid, accountSid) ||
 				!ComputeRecordName(record, expectedName, error) ||
 				_wcsicmp(expectedName.c_str(), file.name.c_str()) != 0)
 			{
@@ -705,6 +744,13 @@ bool DeleteCredentialMetadataBinding(
 		{
 			error = NO_ERROR;
 			return true;
+		}
+		// A file of this name that the broker did not create is not a binding; remove it.
+		if (error == ERROR_INVALID_OWNER)
+		{
+			ReportForeignMetadataOnce(recordName);
+			return xucrun::broker_directory::DeleteFile(
+				storeDirectory.version, recordName, true, error);
 		}
 		return false;
 	}
@@ -1131,8 +1177,18 @@ bool ListStoredCredentialMetadata(
 		std::wstring recordClientSid;
 		std::wstring accountSid;
 		std::wstring expectedName;
-		if (!ReadRecordFile(storeDirectory.version, file.name, record, error) ||
-			!ParseRecord(record, recordClientSid, accountSid) ||
+		if (!ReadRecordFile(storeDirectory.version, file.name, record, error))
+		{
+			if (error == ERROR_INVALID_OWNER)
+			{
+				ReportForeignMetadataOnce(file.name);
+				continue;
+			}
+			error = ERROR_INVALID_DATA;
+			success = false;
+			break;
+		}
+		if (!ParseRecord(record, recordClientSid, accountSid) ||
 			!ComputeRecordName(record, expectedName, error) ||
 			_wcsicmp(expectedName.c_str(), file.name.c_str()) != 0)
 		{
@@ -1212,8 +1268,18 @@ bool ListAllStoredCredentialMetadata(
 		std::wstring ownerUserSid;
 		std::wstring accountSid;
 		std::wstring expectedName;
-		if (!ReadRecordFile(storeDirectory.version, file.name, record, error) ||
-			!ParseRecord(record, ownerUserSid, accountSid) ||
+		if (!ReadRecordFile(storeDirectory.version, file.name, record, error))
+		{
+			if (error == ERROR_INVALID_OWNER)
+			{
+				ReportForeignMetadataOnce(file.name);
+				continue;
+			}
+			error = ERROR_INVALID_DATA;
+			success = false;
+			break;
+		}
+		if (!ParseRecord(record, ownerUserSid, accountSid) ||
 			!ComputeRecordName(record, expectedName, error) ||
 			_wcsicmp(expectedName.c_str(), file.name.c_str()) != 0)
 		{

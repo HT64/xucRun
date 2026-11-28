@@ -26,6 +26,13 @@ bool ReadTargetImageIdentity(
 	identity = {};
 	windowsError = NO_ERROR;
 
+	// The broker opens only targets on local volumes. This is decided from the path text
+	// before anything is opened, so a caller cannot make LocalSystem contact a server,
+	// pipe, or device of its choosing.
+	windowsError = xucrun::files::ClassifyRequestedPath(requestedPath);
+	if (windowsError != NO_ERROR)
+		return false;
+
 	std::wstring resolvedPath;
 	if (!xucrun::files::ResolveExecutablePath(requestedPath, resolvedPath))
 	{
@@ -45,10 +52,24 @@ bool ReadTargetImageIdentity(
 	}
 
 	BY_HANDLE_FILE_INFORMATION information = {};
-	bool success = GetFileInformationByHandle(image, &information) == TRUE &&
+	bool success = GetFileType(image) == FILE_TYPE_DISK &&
+		GetFileInformationByHandle(image, &information) == TRUE &&
 		(information.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 &&
-		xucrun::files::ResolveFinalFilePathFromHandle(image, identity.path) &&
-		xucrun::files::ComputeFileSHA256FromHandle(image, identity.sha256);
+		xucrun::files::ResolveFinalFilePathFromHandle(image, identity.path);
+	if (success)
+	{
+		// A local name can still lead elsewhere; only the final path of the opened object
+		// decides, and its content is not read before that.
+		const DWORD locality = xucrun::files::ClassifyLocalVolumePath(identity.path);
+		if (locality != NO_ERROR)
+		{
+			CloseHandle(image);
+			identity = {};
+			windowsError = locality;
+			return false;
+		}
+		success = xucrun::files::ComputeFileSHA256FromHandle(image, identity.sha256);
+	}
 	if (success && !IsBatchFile(identity.path))
 	{
 		const bool binaryTypeRead = GetBinaryTypeW(

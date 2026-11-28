@@ -43,6 +43,7 @@
 		WriteUint32(frame, static_cast<std::uint32_t>(request.argumentTail.size()));
 		WriteUint32(frame, static_cast<std::uint32_t>(request.workingDirectory.size()));
 		WriteUint32(frame, static_cast<std::uint32_t>(request.approvalAccountSid.size()));
+		frame.push_back(static_cast<std::uint8_t>(request.userInterfaceLanguage));
 		WriteString(frame, request.requestedAccountSid);
 		WriteString(frame, request.approvalAccountSid);
 		WriteString(frame, request.executablePath);
@@ -68,6 +69,11 @@
 		{
 			return false;
 		}
+		if (frame[40] != static_cast<std::uint8_t>(UserInterfaceLanguage::English) &&
+			frame[40] != static_cast<std::uint8_t>(UserInterfaceLanguage::German))
+		{
+			return false;
+		}
 		const std::size_t sidLength = ReadUint32(frame, 20);
 		const std::size_t executableLength = ReadUint32(frame, 24);
 		const std::size_t argumentLength = ReadUint32(frame, 28);
@@ -90,6 +96,8 @@
 		parsed.requestId = ReadUint64(frame, 12);
 		parsed.elevationMode = static_cast<ElevationMode>(frame[5]);
 		parsed.visibility = static_cast<LaunchVisibility>(frame[6]);
+		parsed.userInterfaceLanguage =
+			static_cast<UserInterfaceLanguage>(frame[40]);
 		parsed.trustedInstallerLaunch = frame[7] == 2;
 		parsed.systemLaunch = frame[7] == 1;
 		std::size_t offset = ApprovalChallengeRequestHeaderSize;

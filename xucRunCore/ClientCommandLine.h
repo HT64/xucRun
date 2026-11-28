@@ -44,6 +44,11 @@ namespace xucrun::command_line
 		const std::wstring& arguments,
 		const std::wstring& workingDirectory);
 	bool IsAbsolutePath(const std::wstring& path);
+	// Renders text as one PowerShell single-quoted literal. PowerShell accepts several
+	// characters as a single quote; all of them are doubled so none can end the literal.
+	std::wstring QuotePowerShellLiteral(const std::wstring& value);
+	// Builds the statement that moves a replacement PowerShell into the given directory.
+	std::wstring BuildPowerShellSetLocationCommand(const std::wstring& directory);
 	RawShellArguments ExtractRawShellArguments(
 		const std::wstring& programPath,
 		const std::wstring& rawCommandLine);

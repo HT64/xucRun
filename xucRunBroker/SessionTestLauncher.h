@@ -11,6 +11,10 @@
 
 #include <string>
 
+#ifdef _DEBUG
+bool RunCrossAccountObjectPermissionsSelfTest(DWORD& error);
+#endif
+
 bool LaunchSessionTestProcess(
 	HANDLE clientProcess,
 	DWORD sessionId,

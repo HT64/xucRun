@@ -12,6 +12,7 @@
 #include <limits>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "BrokerContracts.h"
@@ -39,6 +40,9 @@ namespace
 	constexpr int DescriptionCreateId = 1821;
 	constexpr int DescriptionCancelId = 1822;
 	constexpr DWORD CommandPipeTimeoutMilliseconds = 135000;
+	// A confirmation in the elevated command instance must end before the waiting caller
+	// gives up, so the caller extends its wait by exactly this time for such commands.
+	constexpr DWORD CommandConfirmationTimeoutMilliseconds = 120000;
 	constexpr DWORD CommandResponseMagic = 0x42435558;
 	constexpr DWORD MaximumCommandCharacters = 4 * 1024 * 1024;
 	constexpr std::size_t DisplayedBackupIdLength = 12;
@@ -318,6 +322,7 @@ namespace
 					xucrun::localization::TextId::ButtonCancel).c_str(),
 				BS_DEFPUSHBUTTON | WS_TABSTOP, 252, 103, 76, 26,
 				RestoreConfirmationCancelId);
+			SetForegroundWindow(dialog);
 			SetFocus(cancel);
 			return FALSE;
 		}
@@ -660,7 +665,8 @@ namespace
 		return pipe;
 	}
 
-	bool ReadPipeBytes(HANDLE pipe, void* buffer, DWORD byteCount, DWORD& error)
+	bool ReadPipeBytes(HANDLE pipe, void* buffer, DWORD byteCount, DWORD& error,
+		DWORD timeout = CommandPipeTimeoutMilliseconds)
 	{
 		auto* destination = static_cast<std::uint8_t*>(buffer);
 		DWORD position = 0;
@@ -678,8 +684,7 @@ namespace
 				byteCount - position, &transferred, &operation) == TRUE;
 			if (!succeeded && GetLastError() == ERROR_IO_PENDING)
 			{
-				if (WaitForSingleObject(operation.hEvent,
-					CommandPipeTimeoutMilliseconds) == WAIT_OBJECT_0)
+				if (WaitForSingleObject(operation.hEvent, timeout) == WAIT_OBJECT_0)
 				{
 					succeeded = GetOverlappedResult(
 						pipe, &operation, &transferred, FALSE) == TRUE;
@@ -739,10 +744,11 @@ namespace
 				header.characterCount * sizeof(wchar_t)));
 	}
 
-	bool ReceiveCommandResponse(HANDLE pipe, CommandResponse& response, DWORD& error)
+	bool ReceiveCommandResponse(HANDLE pipe, CommandResponse& response, DWORD& error,
+		DWORD headerTimeout = CommandPipeTimeoutMilliseconds)
 	{
 		CommandResponseHeader header;
-		if (!ReadPipeBytes(pipe, &header, sizeof(header), error))
+		if (!ReadPipeBytes(pipe, &header, sizeof(header), error, headerTimeout))
 			return false;
 		if (header.magic != CommandResponseMagic ||
 			header.characterCount > MaximumCommandCharacters ||
@@ -758,7 +764,8 @@ namespace
 			response.content.data(), header.characterCount * sizeof(wchar_t), error);
 	}
 
-	CommandResponse RunCommand(const std::wstring& command)
+	CommandResponse RunCommand(const std::wstring& command,
+		bool createFallbackBackup = true)
 	{
 		xucrun::broker::BackupAction action;
 		std::wstring id;
@@ -780,7 +787,8 @@ namespace
 		xucrun::broker::BackupResult result;
 		DWORD error = NO_ERROR;
 		if (!Submit(action, id, result, error,
-			action == xucrun::broker::BackupAction::Restore, description))
+			action == xucrun::broker::BackupAction::Restore && createFallbackBackup,
+			description))
 		{
 			return { error, 1, xucrun::localization::Format(
 				xucrun::localization::TextId::BackupFailed,
@@ -804,6 +812,124 @@ namespace
 			output = xucrun::localization::GetText(
 				xucrun::localization::TextId::BackupSucceeded);
 		return { NO_ERROR, 0, std::move(output) };
+	}
+
+	CommandResponse FailedCommandResponse(DWORD error)
+	{
+		return { error, 1, xucrun::localization::Format(
+			xucrun::localization::TextId::BackupFailed,
+			{ xucrun::windows_error::FormatWindowsError(error) }) };
+	}
+
+	// Ends the elevated command instance when a confirmation stays unanswered. The waiting
+	// caller gives up shortly afterwards, so a later answer must not change anything.
+	class ConfirmationDeadline
+	{
+	public:
+		explicit ConfirmationDeadline(HANDLE pipe)
+			: answered(CreateEventW(nullptr, TRUE, FALSE, nullptr))
+		{
+			if (!answered)
+				return;
+			watcher = std::thread([pipe, event = answered]() {
+				if (WaitForSingleObject(event,
+					CommandConfirmationTimeoutMilliseconds) != WAIT_TIMEOUT)
+				{
+					return;
+				}
+				const CommandResponse response = FailedCommandResponse(ERROR_TIMEOUT);
+				SendCommandResponse(pipe, response.windowsError,
+					response.exitCode, response.content);
+				ExitProcess(response.exitCode);
+			});
+		}
+
+		// The watcher either returns because the answer arrived or ends the process, so
+		// the caller never continues after an expired confirmation.
+		~ConfirmationDeadline()
+		{
+			if (answered)
+				SetEvent(answered);
+			if (watcher.joinable())
+				watcher.join();
+			if (answered)
+				CloseHandle(answered);
+		}
+
+		ConfirmationDeadline(const ConfirmationDeadline&) = delete;
+		ConfirmationDeadline& operator=(const ConfirmationDeadline&) = delete;
+
+		bool IsArmed() const { return answered != nullptr; }
+
+	private:
+		HANDLE answered;
+		std::thread watcher;
+	};
+
+	// Asks in the elevated command instance before a command replaces or deletes stored
+	// data. Only this instance's window is protected against input from the non-elevated
+	// caller, so the question cannot be answered on the user's behalf from there.
+	bool ConfirmDestructiveCommand(const std::wstring& command, HANDLE pipe,
+		bool& createFallbackBackup, CommandResponse& refusal)
+	{
+		if (!xucrun::broker::IsDestructiveAdministrativeBackupCommand(command))
+			return true;
+
+		const bool restore = command != L"delete-all";
+		xucrun::broker::BackupEntry entry;
+		bool fallbackAvailable = false;
+		if (restore)
+		{
+			const std::wstring id = command.substr(8);
+			xucrun::broker::BackupResult list;
+			DWORD error = NO_ERROR;
+			if (!Submit(xucrun::broker::BackupAction::List, L"", list, error))
+			{
+				refusal = FailedCommandResponse(error);
+				return false;
+			}
+			const auto found = std::find_if(list.entries.begin(), list.entries.end(),
+				[&id](const xucrun::broker::BackupEntry& candidate) {
+					return _wcsicmp(candidate.id.c_str(), id.c_str()) == 0;
+				});
+			if (found == list.entries.end())
+			{
+				refusal = FailedCommandResponse(ERROR_FILE_NOT_FOUND);
+				return false;
+			}
+			entry = *found;
+			fallbackAvailable = CurrentStoreHasRestorableData();
+		}
+
+		bool confirmed = false;
+		bool selectedFallback = fallbackAvailable;
+		{
+			ConfirmationDeadline deadline(pipe);
+			if (!deadline.IsArmed())
+			{
+				refusal = FailedCommandResponse(GetLastError());
+				return false;
+			}
+			confirmed = restore
+				? ConfirmRestore(entry, fallbackAvailable, selectedFallback)
+				: xucrun::ui::ShowMessageBox(nullptr,
+					xucrun::localization::GetText(
+						xucrun::localization::TextId::BackupDeleteConfirm),
+					xucrun::ui::GetWindowTitle(xucrun::localization::GetText(
+						xucrun::localization::TextId::BackupTitle)),
+					MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND |
+						MB_TOPMOST) == IDYES;
+		}
+		if (!confirmed)
+		{
+			refusal = FailedCommandResponse(ERROR_CANCELLED);
+			return false;
+		}
+		// Without restorable data there is nothing to choose; the command keeps its
+		// previous behavior of requesting a fallback backup.
+		if (restore && fallbackAvailable)
+			createFallbackBackup = selectedFallback;
+		return true;
 	}
 
 }
@@ -941,7 +1067,14 @@ namespace xucrun::backup_management
 
 		CommandResponse response;
 		if (connected)
-			connected = ReceiveCommandResponse(pipe, response, error);
+		{
+			// A confirmation in the elevated instance can take as long as its own deadline.
+			connected = ReceiveCommandResponse(pipe, response, error,
+				broker::IsDestructiveAdministrativeBackupCommand(command)
+					? CommandPipeTimeoutMilliseconds +
+						CommandConfirmationTimeoutMilliseconds
+					: CommandPipeTimeoutMilliseconds);
+		}
 		DisconnectNamedPipe(pipe);
 		CloseHandle(pipe);
 		if (!connected)
@@ -1085,11 +1218,14 @@ namespace xucrun::backup_management
 		if (!WaitNamedPipeW(pipeName.c_str(), CommandPipeTimeoutMilliseconds))
 			return 1;
 		HANDLE pipe = CreateFileW(pipeName.c_str(), GENERIC_WRITE, 0, nullptr,
-			OPEN_EXISTING, 0, nullptr);
+			OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
 		if (pipe == INVALID_HANDLE_VALUE)
 			return 1;
 
-		const CommandResponse response = RunCommand(command);
+		bool createFallbackBackup = true;
+		CommandResponse response;
+		if (ConfirmDestructiveCommand(command, pipe, createFallbackBackup, response))
+			response = RunCommand(command, createFallbackBackup);
 		const bool sent = SendCommandResponse(pipe, response.windowsError,
 			response.exitCode, response.content);
 		CloseHandle(pipe);

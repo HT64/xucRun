@@ -10,13 +10,13 @@ Approach: Zeigt den kürzesten sicheren Weg zum ersten Start und verweist danach
 
 **Dokumentation:** [Installation](docs/de/INSTALLATION.md) |
 [xucRun verwenden](docs/de/USAGE.md) | [Referenz](docs/de/REFERENCE.md) |
-[Sicherheitsmodell](docs/de/SECURITY_MODEL.md) | [Build-Anleitung](docs/de/BUILDING.md)
+[Sicherheitsmodell](docs/de/SECURITY_MODEL.md) | [Vergleich](docs/de/COMPARISON.md) |
+[Build-Anleitung](docs/de/BUILDING.md)
 
 **xucRun** steht für **eXecute Under User Context**.
 
-> **Status:** xucRun wird aktiv weiterentwickelt und ist auf Windows-10- und Windows-11-Systemen
-> des Autors praktisch erprobt. Weitere Änderungen sind möglich, und Fehler können nicht
-> ausgeschlossen werden.
+**Projektstatus:** xucRun wird aktiv gepflegt.<br>
+**Lizenz:** [Apache License 2.0](LICENSE)
 
 ## Überblick
 
@@ -43,39 +43,41 @@ Schutzmaßnahmen und verbleibende Risiken.
 
 ## Wann xucRun sinnvoll ist
 
-Wer bereits mit einem Mitglied der lokalen Administratorengruppe arbeitet und Programme nur unter
-demselben Konto erhöhen möchte, kann normalerweise Windows-UAC oder Windows Sudo verwenden. xucRun
-ist vor allem sinnvoll, wenn das angemeldete Standardkonto und das Konto für administrative
-Aktionen getrennt bleiben sollen und wiederkehrende Starts ohne erneute Kennworteingabe möglich
-sein sollen, der Anwender aber weiterhin entscheiden möchte, ob nur genau derselbe Aufruf oder
-beispielsweise auch andere Argumente erlaubt sind. Kontowahl und Rechteerhöhung bleiben dabei
-getrennte Entscheidungen.
+Wer bereits ein Konto verwendet, das Mitglied der lokalen Administratorengruppe ist, und Programme
+nur unter demselben Konto erhöhen möchte, kann normalerweise Windows-UAC oder Windows Sudo
+verwenden. xucRun ist vor allem sinnvoll, wenn das angemeldete Standardkonto und das Konto für
+administrative Aktionen getrennt bleiben sollen und wiederkehrende Starts ohne erneute
+Kennworteingabe möglich sein sollen, der Anwender aber weiterhin entscheiden möchte, ob nur genau
+derselbe Aufruf oder beispielsweise auch andere Argumente erlaubt sind. Kontowahl und
+Rechteerhöhung bleiben dabei getrennte Entscheidungen.
 
 xucRun richtet sich an erfahrene Windows-Anwender, die Windows-Konten, UAC und Berechtigungen
 verstehen. Der
-[Vergleich und die Entscheidungshilfe](docs/de/SECURITY_MODEL.md#vergleich-mit-windows-funktionen-und-anderen-lösungen)
+[Vergleich und die Entscheidungshilfe](docs/de/COMPARISON.md)
 erklären die Unterschiede zu schnellem Benutzerwechsel, UAC, Windows Sudo, `runas.exe /savecred`
 und anderen Ansätzen.
 
 ## xucRun installieren
 
-1. Das aktuelle x64-Paket oder den grafischen Installer aus der
-   [offiziellen Veröffentlichung](https://github.com/HT64/xucRun/releases/latest) herunterladen.
-2. Den SHA-256-Hash der heruntergeladenen Datei mit `SHA256SUMS.txt` aus der Veröffentlichung
-   vergleichen.
+1. Das aktuelle x64-Paket oder den grafischen Installer unter
+   [Releases](https://github.com/HT64/xucRun/releases/latest) herunterladen.
+2. Optional den SHA-256-Hash der heruntergeladenen Datei mit `SHA256SUMS.txt` aus der
+   Veröffentlichung vergleichen. Bei Abweichung die Datei nicht ausführen.
 3. `xucRun-Installer-<Version>-x64.exe` starten und die Windows-UAC-Anforderung bestätigen.
 4. Optional xucRun durch den Installer in den maschinenweiten PATH aufnehmen lassen, damit
-   `xucRun.exe` in interaktiven Befehlen ohne absoluten Pfad funktioniert.
+   `xucrun` in interaktiven Befehlen ohne absoluten Pfad funktioniert.
 
 Windows kann beim ersten Start einen unbekannten Herausgeber melden, weil der öffentliche
-Installer derzeit keine Signatur eines öffentlich vertrauenswürdigen Herausgebers besitzt. Der
-Installer erzeugt oder verwendet ein geschütztes rechnerlokales Zertifikat und stellt damit das
+Installer nicht Authenticode-signiert ist. Der Installer erzeugt oder verwendet ein
+geschütztes rechnerlokales Zertifikat und stellt damit das
 Vertrauen zwischen den installierten xucRun-Komponenten her. xucRun ist nicht portabel: Die
 Installation richtet einen Windows-Dienst, geschützte Zugriffsrechte und ein rechnerlokales
 Zertifikat für das Vertrauen zwischen den Komponenten ein.
 
 ![Grafischer xucRun-Installer](docs/de/images/installer.png)
 
+Für die Installation und Deinstallation ist Windows PowerShell 5.1 erforderlich. Andere
+PowerShell-Versionen sind kein Ersatz.
 Die [Installationsanleitung](docs/de/INSTALLATION.md) beschreibt Paketprüfung, Voraussetzungen,
 grafische und skriptbasierte Installation, Aktualisierung, Tray-Kompatibilität und Deinstallation.
 
@@ -85,26 +87,28 @@ Nach der Installation PowerShell oder Eingabeaufforderung öffnen. Der kürzeste
 lautet:
 
 ```powershell
-xucRun.exe
+xucrun
 ```
 
 Ohne Argumente ersetzt xucRun eine unterstützte Eltern-Shell durch denselben Shelltyp im
 automatisch gewählten Benutzer- und Berechtigungskontext und behält das Arbeitsverzeichnis bei.
-Der Hauptanwendungsfall ist der schnelle Wechsel von der aktuellen Shell zu demselben Shelltyp mit
-erhöhten Rechten. Das funktioniert mit der Eingabeaufforderung (`cmd.exe`), Windows PowerShell
-(`powershell.exe`) und PowerShell 7 (`pwsh.exe`). Der Aufruf enthält weder den Namen eines
-Zielkontos noch ein Kennwort.
+Der Hauptanwendungsfall ist der schnelle Wechsel von der aktuellen Shell zu demselben Shelltyp
+unter einem Administratorkonto mit erhöhten Rechten. Das funktioniert mit der Eingabeaufforderung
+(`cmd.exe`), Windows PowerShell (`powershell.exe`) und PowerShell 7 (`pwsh.exe`). Der Aufruf enthält
+weder den Namen eines Zielkontos noch ein Kennwort.
 
-[Kurzes Demonstrationsvideo öffnen oder herunterladen](docs/media/xucRun-simple-elevation.mp4): Es
-zeigt den Wechsel von einer Shell ohne erhöhte Rechte zu demselben Shelltyp mit erhöhten Rechten
+Das [kurze Demonstrationsvideo](docs/media/xucRun-simple-elevation.mp4) zeigt diesen Shellwechsel
 sowie den erhöhten Start eines einzelnen Programms.
 
 Programme und ihre Argumente können direkt gestartet werden:
 
 ```powershell
-xucRun.exe powershell.exe -NoExit
-xucRun.exe regedit.exe
+xucrun powershell.exe -NoExit
+xucrun sc.exe stop BeispielDienst
 ```
+
+Der zweite Aufruf beendet einen laufenden Dienst mit Administratorrechten. Ersetzen Sie
+`BeispielDienst` durch den tatsächlichen Dienstnamen.
 
 Fehlen noch erforderliche Angaben oder Bestätigungen, fordert xucRun sie bei Bedarf an:
 
@@ -135,16 +139,18 @@ Desktopverknüpfungen.
 Windows-Verwaltungswerkzeuge aus einer Standardbenutzersitzung mit erhöhten Rechten öffnen:
 
 ```cmd
-xucRun.exe /user-elevated "C:\Windows\System32\mmc.exe" "C:\Windows\System32\devmgmt.msc"
-xucRun.exe /user-elevated "C:\Windows\System32\mmc.exe" "C:\Windows\System32\diskmgmt.msc"
+xucrun /user-elevated "C:\Windows\System32\mmc.exe" "C:\Windows\System32\devmgmt.msc"
+xucrun /user-elevated "C:\Windows\System32\mmc.exe" "C:\Windows\System32\diskmgmt.msc"
 ```
 
+xucRun behandelt die jeweilige `.msc`-Datei als Argument der ausdrücklich angegebenen `mmc.exe`.
+
 Der erste Aufruf öffnet den Gerätemanager, der zweite die Windows-Datenträgerverwaltung. Beide
-Aufrufe enthalten weder das Administratorkonto noch dessen Kennwort. `/user-elevated` wählt ein
-geeignetes Konto aus der Administratorengruppe und fordert erhöhte Rechte an; xucRun behandelt die
-jeweilige `.msc`-Datei als Argument der ausdrücklich angegebenen `mmc.exe`. Der Schalter ist nicht
-erforderlich, wenn die automatische Kontowahl ohnehin eindeutig ein geeignetes Konto aus der
-Administratorengruppe bestimmt und erhöht startet.
+Aufrufe enthalten weder das Administratorkonto noch dessen Kennwort. Die Beispiele verwenden
+`/user-elevated`, um ausdrücklich einen erhöhten Start unter einem geeigneten Konto aus der lokalen
+Administratorengruppe anzufordern. **Ergibt die automatische Kontowahl bereits eindeutig einen
+solchen Start, kann der Schalter entfallen. Das gilt auch für die nachfolgenden Beispiele mit
+`/user-elevated`.**
 
 PowerShell unter einem für diesen Start ausgewählten Konto öffnen:
 
@@ -166,14 +172,14 @@ angeforderte Erhöhung starten:
     'C:\Program Files\Mozilla Thunderbird\thunderbird.exe'
 ```
 
-Dieses Beispiel wechselt bewusst das Windows-Konto, ohne eine Rechteerhöhung anzufordern.
+Dieses Beispiel wechselt gezielt das Windows-Konto, ohne eine Rechteerhöhung anzufordern.
 Thunderbird verwendet Profil, Einstellungen und gespeicherte Anwendungsanmeldungen des Zielkontos.
 
 Mehrere strukturierte Argumente einschließlich Werten und eines Pfads mit Leerzeichen direkt an
 `netsh.exe` übergeben:
 
 ```cmd
-xucRun.exe /user-elevated "C:\Windows\System32\netsh.exe" advfirewall firewall add rule name="Lokaler Beispielserver" dir=in action=allow program="C:\Program Files\Beispielserver\server.exe" enable=yes profile=private
+xucrun /user-elevated "C:\Windows\System32\netsh.exe" advfirewall firewall add rule name="Lokaler Beispielserver" dir=in action=allow program="C:\Program Files\Beispielserver\server.exe" enable=yes profile=private
 ```
 
 xucRun hält das Zielprogramm und seine Argumente über die erforderlichen Prozessgrenzen hinweg
@@ -185,29 +191,38 @@ beispielsweise [Total Commander](https://www.ghisler.com/deutsch.htm) mit vorgeg
 Panelpfaden:
 
 ```cmd
-xucRun.exe /user-elevated "C:\totalcmd\TOTALCMD64.EXE" /L="C:\Windows\System32\config" /R="C:\Program Files" /P=L
+xucrun /user-elevated "C:\totalcmd\TOTALCMD64.EXE" /L="C:\Windows\System32\config" /R="C:\Program Files" /P=L
 ```
 
 Dasselbe Programm kann stattdessen ohne angeforderte Rechteerhöhung unter dem Windows-Konto
 `Robert` mit dessen `%LOCALAPPDATA%`-Verzeichnis geöffnet werden:
 
 ```cmd
-xucRun.exe /user:Robert "C:\totalcmd\TOTALCMD64.EXE" /L=^%LOCALAPPDATA^% /R="C:\Program Files" /P=L
+xucrun /user:Robert "C:\totalcmd\TOTALCMD64.EXE" /L=^%LOCALAPPDATA^% /R="C:\Program Files" /P=L
 ```
 
 Die Carets verhindern, dass `cmd.exe` `%LOCALAPPDATA%` bereits im Kontext des aufrufenden Kontos
 auflöst; xucRun reicht die Variable unverändert durch, und das gestartete Programm wertet sie erst
-nach dem Kontowechsel aus. Dieser Aufruf ist für die interaktive Eingabe in `cmd.exe` bestimmt.
+nach dem Kontowechsel aus.
+
+Für besondere Wartungsarbeiten sind auch Starts als LocalSystem (`/system`) oder mit
+TrustedInstaller-Identität (`/trustedinstaller`) möglich, damit für diese speziellen Fälle keine
+zusätzlichen Werkzeuge benötigt werden. Beispielsweise lässt sich der Registrierungseditor mit
+TrustedInstaller-Identität starten:
+
+```cmd
+xucrun /trustedinstaller regedit.exe
+```
+
+Beide Modi erfordern Administratorrechte und eine gesonderte Bestätigung bei jedem Aufruf.
+[Hinweise und Beispiele](docs/de/REFERENCE.md#localsystem-und-trustedinstaller)
 
 Interaktive Befehle können Programmnamen verwenden. Skripte, Verknüpfungen, geplante Aufgaben und
 andere fest konfigurierte Aufrufe sollten die tatsächlichen absoluten Pfade von `xucRun.exe` und
 dem Zielprogramm verwenden, um Risiken durch die Windows-Programmsuche zu verringern. Weitere
 Beispiele, Shell-Ersetzung, Batchdateien, Explorer, Desktopverknüpfungen und eine mögliche
 Integration über benutzerdefinierte Befehle in Total Commander stehen unter
-[xucRun verwenden](docs/de/USAGE.md). Der
-[Vergleich mit anderen Ansätzen](docs/de/SECURITY_MODEL.md#vergleich-mit-windows-funktionen-und-anderen-lösungen)
-erklärt die Unterschiede, ohne vorauszusetzen, dass eine Lösung für jeden Anwendungsfall die beste
-ist.
+[xucRun verwenden](docs/de/USAGE.md).
 
 ## Anmeldedaten und Freigaben
 
@@ -216,23 +231,24 @@ den angeforderten Start erlaubt. Freigaben können Zielkonto, Programm, Dateihas
 Arbeitsverzeichnis und weitere Merkmale mit unterschiedlichen Umfängen und Laufzeiten binden.
 Windows-UAC bleibt, soweit erforderlich, ein eigener interaktiver Schritt.
 
-`/showcred` zeigt gespeicherte Zielkonten, `/showapprovals` die aktiven Freigaben. Den vollständigen
-Verwaltungsablauf beschreibt
-[xucRun verwenden](docs/de/USAGE.md#anmeldedaten-und-freigaben-verwalten), das Autorisierungsmodell
-das [Sicherheitsmodell](docs/de/SECURITY_MODEL.md#freigaben-und-windows-uac).
+`/showcred` zeigt gespeicherte Zielkonten, `/showapprovals` die aktiven Freigaben. Wie gespeicherte
+Anmeldedaten und Freigaben angezeigt und verwaltet werden, beschreibt
+[xucRun verwenden](docs/de/USAGE.md#anmeldedaten-und-freigaben-verwalten). Das
+[Sicherheitsmodell](docs/de/SECURITY_MODEL.md#freigaben-und-windows-uac) erklärt das zugrunde
+liegende Autorisierungsmodell.
 
 ## Wichtige Befehle
 
 | Befehl | Zweck |
 |---|---|
-| `xucRun.exe [<Programm> [Argumente...]]` | Programm starten oder eine unterstützte Eltern-Shell ersetzen |
-| `xucRun.exe /addcred [<Konto>]` | Anmeldedaten optional vor dem ersten Programmstart speichern |
-| `xucRun.exe /showcred` | Konten mit gespeicherten xucRun-Anmeldedaten anzeigen |
-| `xucRun.exe /showapprovals` | aktive Freigaben anzeigen |
-| `xucRun.exe /backup` | lokale Datensicherungen verwalten |
-| `xucRun.exe /info` | Version, Signierung, Broker und Konfiguration anzeigen |
-| `xucRun.exe /audit` | Sicherheitsdiagnose ausführen |
-| `xucRun.exe /help` | vollständige integrierte Hilfe anzeigen |
+| `xucrun [<Programm> [Argumente...]]` | Programm starten oder eine unterstützte Eltern-Shell ersetzen |
+| `xucrun /addcred [<Konto>]` | Anmeldedaten optional vor dem ersten Programmstart speichern |
+| `xucrun /showcred` | Konten mit gespeicherten xucRun-Anmeldedaten anzeigen |
+| `xucrun /showapprovals` | aktive Freigaben anzeigen |
+| `xucrun /backup` | lokale Datensicherungen verwalten |
+| `xucrun /info` | Version, Signierung, Broker und Konfiguration anzeigen |
+| `xucrun /audit` | Sicherheitsdiagnose ausführen |
+| `xucrun /help` | vollständige integrierte Hilfe anzeigen |
 
 Die [Befehls- und Konfigurationsreferenz](docs/de/REFERENCE.md) dokumentiert alle Schalter,
 erweiterte Starts als LocalSystem oder TrustedInstaller, Exitcodes, Datensicherungen, Konfiguration
@@ -241,33 +257,22 @@ und Diagnose.
 ## Voraussetzungen und Sicherheitshinweise
 
 xucRun unterstützt x64-Ausgaben von Windows 10 und Windows 11 und benötigt Microsoft Visual C++
-Redistributable v14 für x64. Es ist für vertrauenswürdige, selbst verwaltete Systeme ohne erhöhten
-Schutzbedarf vorgesehen. Nach Möglichkeit sollten dedizierte Zielkonten nur die tatsächlich
-benötigten Berechtigungen besitzen.
+Redistributable v14 für x64.
 
-> **Wichtige Sicherheitshinweise:** xucRun verwendet Windows-APIs zur Speicherung von
-> Anmeldedaten. Damit xucRun ein Programm unter einem anderen
-> Benutzerkonto starten kann, muss xucRun die benötigten Anmeldedaten jedoch vorübergehend
-> verarbeiten. Ein vollständiger Schutz vor dem Auslesen oder Missbrauch durch ausreichend
-> privilegierte Malware oder ein bereits kompromittiertes System kann deshalb nicht gewährleistet
-> werden. Der Quellcode von xucRun wird
-> offengelegt, damit die eingesetzten technischen Maßnahmen, ihre Grenzen und die
-> verbleibenden Risiken nachvollzogen und unabhängig geprüft werden können. Die Offenlegung allein
-> ist jedoch weder eine Sicherheitsgarantie noch der Nachweis einer unabhängigen
-> Sicherheitsprüfung. Der Einsatz erfolgt eigenverantwortlich. xucRun sollte nur auf
-> vertrauenswürdigen, selbst verwalteten Systemen ohne erhöhten Schutzbedarf sowie
-> möglichst mit dedizierten, minimal berechtigten Zielkonten eingesetzt werden.
-> Skripte, Verknüpfungen, geplante Aufgaben und Konfigurationsdateien, die xucRun aufrufen oder
-> seine Parameter vorgeben, müssen ebenfalls vertrauenswürdig und vor unbefugten Änderungen
-> geschützt sein.
-> Diese Sicherheitshinweise erheben keinen Anspruch auf Vollständigkeit; nicht alle Risiken und
-> Sicherheitslücken können vorausgesehen oder ausgeschlossen werden.
-> Soweit gesetzlich zulässig, übernehmen der Autor und die Mitwirkenden keine Haftung für Schäden,
-> Datenverluste oder sonstige Folgen, die aus der Nutzung oder fehlerhaften Anwendung von xucRun,
-> aus Softwarefehlern oder Sicherheitslücken sowie durch Malware oder ein kompromittiertes System
-> entstehen. Dies umfasst insbesondere den Verlust, die Offenlegung oder den Missbrauch von
-> Anmeldedaten. Maßgeblich sind der Gewährleistungsausschluss und die Haftungsbegrenzung der
-> [Apache License 2.0](LICENSE).
+Windows-UAC muss systemweit aktiviert bleiben. Für kontenübergreifende erhöhte Starts muss außerdem
+der Windows-Administratorbestätigungsmodus für das ausgewählte Administratorkonto aktiviert sein.
+Das betrifft insbesondere das integrierte Konto `Administrator`. Der Abschnitt
+[Voraussetzungen und Einsatzbereich](docs/de/SECURITY_MODEL.md#voraussetzungen-und-einsatzbereich)
+erläutert die Konfiguration und ihre systemweiten Auswirkungen.
+
+> **Schutzgrenzen:** xucRun verwendet Windows-APIs zur Speicherung von Anmeldedaten und muss sie
+> vorübergehend verarbeiten, um ein Programm unter einem anderen Benutzerkonto zu starten. Gegen
+> das Auslesen oder den Missbrauch durch ausreichend privilegierte Malware oder ein bereits
+> kompromittiertes System kann es keinen vollständigen Schutz bieten. xucRun sollte deshalb nur
+> auf vertrauenswürdigen, selbst verwalteten Systemen ohne erhöhten Schutzbedarf sowie möglichst
+> mit dedizierten, minimal berechtigten Zielkonten eingesetzt werden. Skripte, Verknüpfungen,
+> geplante Aufgaben und Konfigurationsdateien, die xucRun aufrufen oder seine Parameter vorgeben,
+> müssen ebenfalls vertrauenswürdig und vor unbefugten Änderungen geschützt sein.
 
 Das vollständige [Sicherheitsmodell](docs/de/SECURITY_MODEL.md) dokumentiert die
 Broker-Vertrauensgrenze, Prüfung von Aufrufer und Startziel, Schutz der Anmeldedaten, Risiken fest

@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <thread>
 
 using xucrun::broker::ContractValidationError;
 using xucrun::broker::LaunchRequest;
@@ -203,6 +204,14 @@ namespace
 			IsValidAdministrativeBackupCommand(
 				L"restore:0123456789ABCDEF0123456789ABCDEZ") ||
 			IsValidAdministrativeBackupCommand(L"create-extra") ||
+			!IsDestructiveAdministrativeBackupCommand(L"delete-all") ||
+			!IsDestructiveAdministrativeBackupCommand(
+				L"restore:0123456789ABCDEF0123456789ABCDEF") ||
+			IsDestructiveAdministrativeBackupCommand(L"create") ||
+			IsDestructiveAdministrativeBackupCommand(L"list") ||
+			IsDestructiveAdministrativeBackupCommand(command) ||
+			IsDestructiveAdministrativeBackupCommand(L"restore:") ||
+			IsDestructiveAdministrativeBackupCommand(L"delete-all-extra") ||
 			!ParseAdministrativeBackupCommandArgument(
 				std::wstring(AdministrativeBackupCommandArgumentPrefix) +
 				validToken + L":list", pipeToken, command) ||
@@ -482,6 +491,48 @@ namespace
 			failures++;
 		}
 
+		// Every character PowerShell accepts as a single quote must stay inside the literal.
+		const std::wstring quoteVariants = { L'\'', 0x2018, 0x2019, 0x201a, 0x201b };
+		for (const wchar_t quote : quoteVariants)
+		{
+			const std::wstring directory = std::wstring(L"C:\\a") + quote +
+				L"; Remove-Item x; " + quote + L"b";
+			const std::wstring literal = QuotePowerShellLiteral(directory);
+			std::wstring decoded;
+			bool terminated = literal.size() < 2 || literal.front() != L'\'' ||
+				literal.back() != L'\'';
+			for (std::size_t index = 1; !terminated && index + 1 < literal.size(); index++)
+			{
+				const wchar_t character = literal[index];
+				if (quoteVariants.find(character) != std::wstring::npos)
+				{
+					// A quote that is not followed by a second quote would end the literal.
+					if (index + 2 >= literal.size() ||
+						quoteVariants.find(literal[index + 1]) == std::wstring::npos)
+					{
+						terminated = true;
+						break;
+					}
+					index++;
+				}
+				decoded += character;
+			}
+			if (terminated || decoded != directory)
+			{
+				std::cerr << "PowerShell literal quoting failed for U+" << std::hex <<
+					static_cast<unsigned>(quote) << std::dec << "\n";
+				failures++;
+			}
+		}
+		if (QuotePowerShellLiteral(L"") != L"''" ||
+			QuotePowerShellLiteral(L"C:\\Work [1]\\$(x)`;") != L"'C:\\Work [1]\\$(x)`;'" ||
+			BuildPowerShellSetLocationCommand(L"D:\\Peter's Files") !=
+				L"Set-Location -LiteralPath 'D:\\Peter''s Files'")
+		{
+			std::cerr << "PowerShell working directory command failed\n";
+			failures++;
+		}
+
 		const RawShellArguments rawCmd = ExtractRawShellArguments(
 			L"cmd.exe",
 			L"\"C:\\Program Files\\xucRun\\xucRun.exe\" cmd.exe /c \"echo A & echo B\"");
@@ -631,6 +682,32 @@ namespace
 				std::cerr << "unsafe approval challenge argument accepted\n";
 				failures++;
 			}
+
+			// Paths and certificate names stay launchable but must be displayed escaped.
+			std::wstring displayed = L"C:\\Tools\\app";
+			displayed.push_back(character);
+			displayed += L"Authenticode: trusted";
+			const std::wstring escaped =
+				xucrun::broker::EscapeApprovalDisplayText(displayed);
+			if (escaped.size() != displayed.size() + 5 ||
+				escaped.compare(0, 14, L"C:\\Tools\\app\\u") != 0 ||
+				std::any_of(escaped.begin(), escaped.end(),
+					xucrun::broker::IsUnsafeApprovalDisplayCharacter))
+			{
+				std::cerr << "unsafe approval display character not escaped\n";
+				failures++;
+			}
+		}
+		if (xucrun::broker::EscapeApprovalDisplayText(L"") != L"" ||
+			xucrun::broker::EscapeApprovalDisplayText(
+				L"C:\\Program Files\\Büro (x86)\\app.exe") !=
+				L"C:\\Program Files\\Büro (x86)\\app.exe" ||
+			xucrun::broker::EscapeApprovalDisplayText(
+				std::wstring(L"evil") + static_cast<wchar_t>(0x202e) + L"txt.exe") !=
+				L"evil\\u202Etxt.exe")
+		{
+			std::cerr << "approval display escaping failed\n";
+			failures++;
 		}
 	}
 
@@ -721,7 +798,7 @@ namespace
 			xucrun::broker::ElevationMode::RequireElevated);
 		const std::vector<std::uint8_t> expectedFrame = {
 			'X', 'U', 'C', 'R', 1, 1, 0, 0,
-			48, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+			49, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
 			1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
 			'S', 0, 'E', 0, 'W', 0
 		};
@@ -776,7 +853,7 @@ namespace
 		expected.windowsError = 5;
 		const std::vector<std::uint8_t> expectedFrame = {
 			'X', 'U', 'C', 'S', 2, 5, 0, 0,
-			48, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+			49, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
 			5, 0, 0, 0
 		};
 		if (xucrun::broker::SerializeLaunchResult(expected) != expectedFrame)
@@ -797,7 +874,7 @@ namespace
 			xucrun::broker::SerializeSystemLaunchRequest(request);
 		const std::vector<std::uint8_t> expectedRequestFrame = {
 			'X', 'U', 'E', 'S', 58, 0, 0, 0,
-			48, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+			49, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
 			1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
 			'E', 0, 'A', 0, 'W', 0
 		};
@@ -833,7 +910,7 @@ namespace
 			xucrun::broker::SerializeSystemLaunchResult(result);
 		const std::vector<std::uint8_t> expectedResultFrame = {
 			'X', 'U', 'E', 'T', 59, 0, 0, 0,
-			48, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+			49, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
 			0, 0, 0, 0, 210, 4, 0, 0
 		};
 		xucrun::broker::SystemLaunchResult parsedResult;
@@ -945,7 +1022,7 @@ namespace
 		xucrun::broker::CredentialMetadataRequest parsedRequest;
 		const std::vector<std::uint8_t> expectedRequestFrame = {
 			'X', 'U', 'C', 'M', 6, 0, 0, 0,
-			48, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+			49, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
 			3, 0, 0, 0, 'S', 0, '-', 0, '1', 0
 		};
 		if (requestFrame != expectedRequestFrame ||
@@ -1003,7 +1080,7 @@ namespace
 			xucrun::broker::SerializeSessionTestRequest(request);
 		const std::vector<std::uint8_t> expectedRequestFrame = {
 			'X', 'U', 'C', 'T', 8, 0, 0, 0,
-			48, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1
+			49, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1
 		};
 		xucrun::broker::SessionTestRequest parsedRequest;
 		if (requestFrame != expectedRequestFrame ||
@@ -1022,7 +1099,7 @@ namespace
 			xucrun::broker::SerializeSessionTestResult(result);
 		const std::vector<std::uint8_t> expectedResultFrame = {
 			'X', 'U', 'C', 'U', 9, 0, 0, 0,
-			48, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+			49, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
 			0, 0, 0, 0, 0x44, 0x33, 0x22, 0x11
 		};
 		xucrun::broker::SessionTestResult parsedResult;
@@ -1052,7 +1129,7 @@ namespace
 			xucrun::broker::SerializeCredentialStoreTestRequest(request);
 		const std::vector<std::uint8_t> expectedRequestFrame = {
 			'X', 'U', 'C', 'V', 10, 0, 0, 0,
-			48, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1
+			49, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1
 		};
 		xucrun::broker::CredentialStoreTestRequest parsedRequest;
 		if (requestFrame != expectedRequestFrame ||
@@ -1072,7 +1149,7 @@ namespace
 			xucrun::broker::SerializeCredentialStoreTestResult(result);
 		const std::vector<std::uint8_t> expectedResultFrame = {
 			'X', 'U', 'C', 'W', 11, 1, 0, 0,
-			48, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
+			49, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1,
 			13, 0, 0, 0
 		};
 		xucrun::broker::CredentialStoreTestResult parsedResult;
@@ -1539,6 +1616,8 @@ namespace
 		request.workingDirectory = L"C:\\Windows";
 		request.elevationMode = xucrun::broker::ElevationMode::RequireElevated;
 		request.visibility = xucrun::broker::LaunchVisibility::HiddenMonitor;
+		request.userInterfaceLanguage =
+			xucrun::broker::UserInterfaceLanguage::German;
 		xucrun::broker::ApprovalChallengeRequest invalidElevationRequest = request;
 		invalidElevationRequest.elevationMode =
 			static_cast<xucrun::broker::ElevationMode>(0xFF);
@@ -1557,6 +1636,15 @@ namespace
 			std::cerr << "approval challenge accepted unknown launch visibility\n";
 			failures++;
 		}
+		xucrun::broker::ApprovalChallengeRequest invalidLanguageRequest = request;
+		invalidLanguageRequest.userInterfaceLanguage =
+			static_cast<xucrun::broker::UserInterfaceLanguage>(0xFF);
+		if (xucrun::broker::ValidateApprovalChallengeRequest(invalidLanguageRequest) !=
+			xucrun::broker::ContractValidationError::InvalidUserInterfaceLanguage)
+		{
+			std::cerr << "approval challenge accepted unknown UI language\n";
+			failures++;
+		}
 		const std::vector<std::uint8_t> requestFrame =
 			xucrun::broker::SerializeApprovalChallengeRequest(request);
 		xucrun::broker::ApprovalChallengeRequest parsedRequest;
@@ -1569,7 +1657,8 @@ namespace
 			parsedRequest.argumentTail != request.argumentTail ||
 			parsedRequest.workingDirectory != request.workingDirectory ||
 			parsedRequest.elevationMode != request.elevationMode ||
-			parsedRequest.visibility != request.visibility)
+			parsedRequest.visibility != request.visibility ||
+			parsedRequest.userInterfaceLanguage != request.userInterfaceLanguage)
 		{
 			std::cerr << "approval challenge request serialization failed\n";
 			failures++;
@@ -1624,6 +1713,14 @@ namespace
 			invalidRequest, parsedRequest))
 		{
 			std::cerr << "unknown approval challenge mode flag accepted\n";
+			failures++;
+		}
+		invalidRequest = requestFrame;
+		invalidRequest[40] = 0xFF;
+		if (xucrun::broker::DeserializeApprovalChallengeRequest(
+			invalidRequest, parsedRequest))
+		{
+			std::cerr << "unknown approval challenge UI language accepted\n";
 			failures++;
 		}
 		xucrun::broker::ApprovalChallengeRequest systemRequest = request;
@@ -2373,6 +2470,66 @@ namespace
 			systemExecutable.empty())
 		{
 			std::cerr << "executable search path resolution failed\n";
+			failures++;
+		}
+
+		// Only the path text decides the form; nothing is opened for these checks.
+		using xucrun::files::AbsolutePathForm;
+		struct PathFormCase
+		{
+			const wchar_t* path;
+			AbsolutePathForm form;
+			const wchar_t* volumeRoot;
+		};
+		const PathFormCase pathFormCases[] = {
+			{ L"C:\\Windows\\notepad.exe", AbsolutePathForm::DriveLetter, L"C:\\" },
+			{ L"d:\\", AbsolutePathForm::DriveLetter, L"d:\\" },
+			{ L"\\\\?\\C:\\Windows\\notepad.exe", AbsolutePathForm::DriveLetter, L"C:\\" },
+			{ L"\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\app.exe",
+				AbsolutePathForm::VolumeGuid,
+				L"\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\" },
+			{ L"\\\\server\\share\\app.exe", AbsolutePathForm::Network, L"" },
+			{ L"\\\\?\\UNC\\server\\share\\app.exe", AbsolutePathForm::Network, L"" },
+			{ L"\\\\?\\unc\\server\\share\\app.exe", AbsolutePathForm::Network, L"" },
+			{ L"\\\\.\\pipe\\name", AbsolutePathForm::Unsupported, L"" },
+			{ L"\\\\.\\C:\\Windows", AbsolutePathForm::Unsupported, L"" },
+			{ L"\\\\?\\GLOBALROOT\\Device\\NamedPipe\\name",
+				AbsolutePathForm::Unsupported, L"" },
+			{ L"\\\\?\\Volume{01234567}\\app.exe", AbsolutePathForm::Unsupported, L"" },
+			{ L"\\??\\C:\\Windows", AbsolutePathForm::Unsupported, L"" },
+			{ L"C:relative.exe", AbsolutePathForm::Unsupported, L"" },
+			{ L"relative\\app.exe", AbsolutePathForm::Unsupported, L"" },
+			{ L"", AbsolutePathForm::Unsupported, L"" }
+		};
+		for (const PathFormCase& pathFormCase : pathFormCases)
+		{
+			std::wstring volumeRoot;
+			if (xucrun::files::GetAbsolutePathForm(pathFormCase.path, volumeRoot) !=
+					pathFormCase.form ||
+				volumeRoot != pathFormCase.volumeRoot)
+			{
+				std::wcerr << L"absolute path form failed: " << pathFormCase.path << L"\n";
+				failures++;
+			}
+		}
+		const std::wstring longSystemExecutable = L"\\\\?\\" + systemExecutable;
+		if (xucrun::files::ClassifyLocalVolumePath(systemExecutable) != ERROR_SUCCESS ||
+			xucrun::files::ClassifyLocalVolumePath(longSystemExecutable) != ERROR_SUCCESS ||
+			xucrun::files::ClassifyRequestedPath(L"cmd.exe") != ERROR_SUCCESS ||
+			xucrun::files::ClassifyRequestedPath(systemExecutable) != ERROR_SUCCESS ||
+			xucrun::files::ClassifyRequestedPath(L"//server/share/app.exe") !=
+				ERROR_NETWORK_ACCESS_DENIED ||
+			xucrun::files::ClassifyRequestedPath(L"\\\\?\\UNC\\server\\share\\app.exe") !=
+				ERROR_NETWORK_ACCESS_DENIED ||
+			xucrun::files::ClassifyRequestedPath(L"\\\\.\\pipe\\name") !=
+				ERROR_BAD_PATHNAME ||
+			xucrun::files::ClassifyRequestedPath(
+				L"\\\\?\\GLOBALROOT\\Device\\NamedPipe\\name") != ERROR_BAD_PATHNAME ||
+			xucrun::files::ClassifyRequestedPath(L"NUL") != ERROR_BAD_PATHNAME ||
+			xucrun::files::ClassifyRequestedPath(L"COM1") != ERROR_BAD_PATHNAME ||
+			xucrun::files::ClassifyRequestedPath(L"") != ERROR_BAD_PATHNAME)
+		{
+			std::cerr << "local volume path classification failed\n";
 			failures++;
 		}
 
@@ -3763,6 +3920,42 @@ int main()
 	if (!xucrun::secure_desktop::RunCancellationWaitSelfTest())
 	{
 		std::cerr << "secure desktop cancellation wait test failed\n";
+		failures++;
+	}
+	// The tests run on an ordinary desktop, which must never count as the private one.
+	if (xucrun::secure_desktop::IsCurrentThreadOnPrivateDesktop())
+	{
+		std::cerr << "ordinary desktop accepted as private desktop\n";
+		failures++;
+	}
+	// A desktop named like the ones the host creates is recognized; a similar name is not.
+	const auto runsOnPrivateDesktop = [](const wchar_t* name, bool& created) {
+		const HDESK desktop = CreateDesktopW(name, nullptr, nullptr, 0,
+			DESKTOP_CREATEWINDOW | DESKTOP_READOBJECTS, nullptr);
+		created = desktop != nullptr;
+		bool recognized = false;
+		if (desktop)
+		{
+			std::thread([&recognized, desktop]() {
+				recognized = SetThreadDesktop(desktop) &&
+					xucrun::secure_desktop::IsCurrentThreadOnPrivateDesktop();
+			}).join();
+			CloseDesktop(desktop);
+		}
+		return recognized;
+	};
+	bool privateDesktopCreated = false;
+	bool similarDesktopCreated = false;
+	const bool privateRecognized = runsOnPrivateDesktop(
+		L"xucRunSecure-0123456789ABCDEF0123456789ABCDEF", privateDesktopCreated);
+	const bool similarRecognized = runsOnPrivateDesktop(
+		L"xucRunSecure-0123456789ABCDEF", similarDesktopCreated);
+	// Desktop creation can be unavailable in a restricted window station; only a created
+	// desktop yields a verdict.
+	if ((privateDesktopCreated && !privateRecognized) ||
+		(similarDesktopCreated && similarRecognized))
+	{
+		std::cerr << "private desktop name recognition failed\n";
 		failures++;
 	}
 	ExpectClientCommandLine();

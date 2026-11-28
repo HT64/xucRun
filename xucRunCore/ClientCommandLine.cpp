@@ -236,6 +236,28 @@ namespace xucrun::command_line
 			(std::iswalpha(path[0]) && path[1] == L':'));
 	}
 
+	std::wstring QuotePowerShellLiteral(const std::wstring& value)
+	{
+		std::wstring result = L"'";
+		result.reserve(value.size() + 2);
+		for (const wchar_t character : value)
+		{
+			result += character;
+			if (character == L'\'' || character == 0x2018 || character == 0x2019 ||
+				character == 0x201a || character == 0x201b)
+			{
+				result += character;
+			}
+		}
+		result += L'\'';
+		return result;
+	}
+
+	std::wstring BuildPowerShellSetLocationCommand(const std::wstring& directory)
+	{
+		return L"Set-Location -LiteralPath " + QuotePowerShellLiteral(directory);
+	}
+
 	RawShellArguments ExtractRawShellArguments(
 		const std::wstring& programPath,
 		const std::wstring& rawCommandLine)

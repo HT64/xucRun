@@ -3,6 +3,7 @@
 // Initializes service state, security checks, and the broker pipe server.
 #include "ApprovalStore.h"
 #include "BrokerBackupStore.h"
+#include "BrokerDirectoryOperations.h"
 #include "BrokerTemporaryBatch.h"
 #include "BrokerTargetNaming.h"
 #include "BrokerContracts.h"
@@ -1201,6 +1202,17 @@ int wmain(int argc, wchar_t* argv[])
 					error << L")\n";
 				return 34;
 			}
+			if (!xucrun::broker_store::RunProtectionDescriptorSelfTest(error))
+			{
+				std::wcerr << L"xucRunBroker protection descriptor: tests failed (error " <<
+					error << L")\n";
+				return 34;
+			}
+			if (!xucrun::broker_directory::RunStoreOwnerPolicySelfTest())
+			{
+				std::wcerr << L"xucRunBroker store owner policy: tests failed\n";
+				return 34;
+			}
 			if (error == NO_ERROR)
 			{
 				std::wcout << L"xucRunBroker store security: tests passed\n";
@@ -1291,6 +1303,17 @@ int wmain(int argc, wchar_t* argv[])
 			std::wcerr << L"xucRunBroker TrustedInstaller token rules: tests failed\n";
 			return 39;
 		}
+		if (_wcsicmp(command.c_str(), L"/cross-account-object-permissions-test") == 0)
+		{
+			DWORD error = NO_ERROR;
+			if (RunCrossAccountObjectPermissionsSelfTest(error))
+			{
+				std::wcout << L"xucRunBroker cross-account object permissions: tests passed\n";
+				return 0;
+			}
+			std::wcerr << L"xucRunBroker cross-account object permissions: error " << error << L"\n";
+			return 1;
+		}
 		if (_wcsicmp(command.c_str(), L"/tracked-process-list-test") == 0)
 		{
 			if (RunTrackedProcessListSelectionSelfTest())
@@ -1370,6 +1393,7 @@ int wmain(int argc, wchar_t* argv[])
 		L"/store-security-test|/client-policy-test|/client-policy-config-test|"
 		L"/credential-validator-test|/approval-match-test|"
 		L"/approval-challenge-identity-test|/tracked-process-list-test|"
+		L"/cross-account-object-permissions-test|"
 		L"/temporary-batch-test|/pipe-health|/pipe-launch-test|"
 		L"/pipe-metadata-test|/pipe-session-test|"
 		L"/pipe-credential-store-test|/pipe-credential-save-gate-test|"

@@ -6,17 +6,46 @@ Approach: Organizes syntax, advanced commands, configuration, backups, and diagn
 
 **Language:** English | [Deutsch](../de/REFERENCE.md)
 
-This reference collects command syntax, advanced launch modes, configuration, backups, and diagnostics. For guided workflows, see [Using xucRun](USAGE.md).
+This reference describes command syntax, advanced launch modes, configuration, backups, and
+diagnostics. For practical instructions and examples, see [Using xucRun](USAGE.md).
+
+## Invocation syntax and account selection
+
+The general invocation syntax is:
+
+```text
+xucrun [Options] [<Program> [Arguments ...]]
+```
+
+Without a target program, xucRun replaces the invoking shell—Command Prompt (`cmd.exe`),
+Windows PowerShell (`powershell.exe`), PowerShell 7 (`pwsh.exe`), or TCC (`tcc.exe`)—with the same
+shell type under the automatically selected account and with the privileges determined for that
+launch. TCC is [JP Software's command-line processor](https://jpsoft.com/products/tcc.html).
+With a target program, the following forms apply:
+
+| Invocation | Behavior |
+|---|---|
+| `xucrun <Program> [Arguments ...]` | determine the account automatically and request elevation when required |
+| `xucrun /user <Program> [Arguments ...]` | select an account for which xucRun credentials are stored, without additional elevation by xucRun |
+| `xucrun /user:* <Program> [Arguments ...]` | always select an enabled local account, without additional elevation by xucRun |
+| `xucrun /user:<Account> <Program> [Arguments ...]` | use a specific account without additional elevation by xucRun |
+| `xucrun /user-elevated <Program> [Arguments ...]` | use the current account when it is a member of the local Administrators group and request UAC elevation if necessary; otherwise select a suitable account with stored xucRun credentials |
+| `xucrun /user-elevated:* <Program> [Arguments ...]` | always select an enabled local account that is a member of the local Administrators group and start elevated |
+| `xucrun /user-elevated:<Account> <Program> [Arguments ...]` | use a specific account and start elevated; abort if it is not a member of the local Administrators group |
+
+Account selection and privilege mode are separate decisions. The practical behavior during first
+use, automatic selection, and missing credentials is described under
+[Account selection and privilege mode](USAGE.md#account-selection-and-privilege-mode).
 
 ## Programs, arguments, and special characters
 
 
-The first argument that is not an xucRun switch is the target program. All following arguments
-belong exclusively to that program:
+The first argument that is not an xucRun switch identifies the target program. All subsequent
+arguments are passed to that program:
 
 ```powershell
-xucRun.exe cmd.exe /c dir
-xucRun.exe /user:Administrator app.exe /config:value
+xucrun cmd.exe /c dir
+xucrun /user:Administrator app.exe /config:value
 ```
 
 Here, `/c` and `/config:value` are not interpreted by xucRun. Shell-internal commands must be run
@@ -40,43 +69,61 @@ CMD metacharacters `& | ( ) ! % ^`, the broker creates a temporary wrapper named
 named `RamDisk`, or otherwise in the target account's `%TEMP%` directory. The broker protects the
 wrapper until the launched process exits and then attempts to delete it, or does so during error
 cleanup if the launch fails. If a deletion error or unexpected broker termination leaves it
-behind, a local administrator can remove it after it has been released. There is no later
+behind, a local administrator can remove it once the file is no longer in use. There is no later
 automatic cleanup; the wrapper contains no credentials, stored arguments, or reusable
 authorization.
+
+The broker opens the target program and the working directory from which xucRun was invoked
+itself in order to verify them. Both must therefore be on a local volume of the computer, which
+includes removable drives. The broker rejects network paths such as `\\server\share\app.exe`,
+mapped network drives, and device paths before opening them; the long-path form `\\?\C:\...` of a
+local path is accepted. A program started through xucRun can still access network shares with the
+permissions of its account.
 
 ## Useful commands
 
 
 | Command | Purpose |
 |---|---|
-| `xucRun.exe /addcred [<Account>]` | store credentials |
-| `xucRun.exe /deletecred [<Account>]` | select and delete stored credentials |
-| `xucRun.exe /showcred` | show accounts for which xucRun credentials are stored |
-| `xucRun.exe /showapprovals` | show stored approvals |
-| `xucRun.exe /resetapprovals[:<Account>]` | reset approvals |
-| `xucRun.exe /system [<Application> [Arguments...]]` | start a local application or replacement shell as `LocalSystem` |
-| `xucRun.exe /trustedinstaller [<Application> [Arguments...]]` | start a local application or replacement shell with `LocalSystem` privileges and the TrustedInstaller service identity |
-| `xucRun.exe /info` | show version, copyright, Apache License 2.0, signing certificate, broker status, and current configuration |
-| `xucRun.exe /admin-status` | show and manage data for all Windows users with elevation |
-| `xucRun.exe /backup` | manage local backups |
-| `xucRun.exe /audit` | run security diagnostics |
-| `xucRun.exe /enable-broker` | re-enable a disabled broker |
-| `xucRun.exe /clear-all` | delete stored credentials, approvals, per-user identifiers shown in protected xucRun dialogs, and associated metadata |
-| `xucRun.exe /help` | show complete help |
+| `xucrun /addcred [<Account>]` | store credentials |
+| `xucrun /deletecred [<Account>]` | select and delete stored credentials |
+| `xucrun /showcred` | show accounts for which xucRun credentials are stored |
+| `xucrun /showapprovals` | show stored approvals |
+| `xucrun /resetapprovals[:<Account>]` | reset approvals |
+| `xucrun /system [<Application> [Arguments...]]` | start a local application or replacement shell as `LocalSystem` |
+| `xucrun /trustedinstaller [<Application> [Arguments...]]` | start a local application or replacement shell with `LocalSystem` privileges and the TrustedInstaller service identity |
+| `xucrun /info` | show version, copyright, Apache License 2.0, signing certificate, broker status, and current configuration |
+| `xucrun /admin-status` | show and manage data for all Windows users with elevation |
+| `xucrun /backup` | manage local backups |
+| `xucrun /audit` | run security diagnostics |
+| `xucrun /enable-broker` | re-enable a disabled broker |
+| `xucrun /clear-all` | delete stored credentials, approvals, per-user identifiers shown in protected xucRun dialogs, and associated metadata |
+| `xucrun /help` | show complete help |
 
-`/hidden` hides the directly started target program. `/hidden-monitor` also monitors its exit code
-and displays a notice when it fails. Dialogs and child processes are not hidden or monitored by
-these options.
+### Hide program windows and report errors
+
+`/hidden` starts the directly invoked target program with the Windows setting for a hidden
+window start. Graphical programs may still display windows.
+`/hidden-monitor` also monitors the directly started target program's
+exit code and displays a notice if the program returns a failure exit code. Both options are
+useful, for example, for helper commands or intermediate consoles whose windows should remain
+hidden when invoked from a shortcut or file manager. Dialogs and child processes are not hidden
+or monitored by these options; required confirmation dialogs remain visible.
+
+The [Total Commander integration](USAGE.md#total-commander-integration) shows an example
+with a hidden intermediate Command Prompt.
+
+### Exit codes
 
 `xucRun.exe` uses exit code `0` for a successful operation and exit code `1` when the operation
 fails, is rejected, or is cancelled. The exit code of a launched target program is not returned as
 the exit code of `xucRun.exe`.
 
-### Starting an application or replacement shell as LocalSystem or TrustedInstaller
+## LocalSystem and TrustedInstaller
 
-`xucRun.exe /system [<Application> [Arguments...]]` starts the specified local application as the
+`xucrun /system [<Application> [Arguments...]]` starts the specified local application as the
 Windows `LocalSystem` account in the caller's interactive session.
-`xucRun.exe /trustedinstaller [<Application> [Arguments...]]` starts it with `LocalSystem`
+`xucrun /trustedinstaller [<Application> [Arguments...]]` starts it with `LocalSystem`
 privileges plus the effective `NT SERVICE\TrustedInstaller` service identity.
 
 Both modes are available only to members of the local Administrators group. An administrator who
@@ -86,8 +133,8 @@ an elevation request. The elevated account that is a member of the local Adminis
 differ from the account signed in to the interactive session, so both modes can also be invoked
 from an elevated replacement shell in another user's session.
 
-Without an application, both modes replace an invoking TCC, Command Prompt, Windows PowerShell,
-or PowerShell Core shell with the same shell type running under the selected identity. The
+Without an application, both modes replace the invoking Command Prompt, Windows PowerShell,
+PowerShell 7, or TCC with the same shell type running under the selected identity. The
 current working directory is preserved, the new shell is brought to the foreground, and the
 previous shell is closed only after the confirmed replacement started successfully. Unknown
 parent shells are rejected.
@@ -128,8 +175,8 @@ If xucRun cannot establish the required TrustedInstaller identity, the launch fa
 fallback to a normal `/system` launch.
 
 ```cmd
-xucRun.exe /system "C:\Windows\regedit.exe" /m
-xucRun.exe /trustedinstaller "C:\Windows\regedit.exe"
+xucrun /system "C:\Windows\regedit.exe" /m
+xucrun /trustedinstaller "C:\Windows\regedit.exe"
 ```
 
 Use both modes only for deliberate maintenance and diagnostic work. The TrustedInstaller identity
@@ -141,17 +188,17 @@ whenever one exists.
 ## Backups
 
 
-`xucRun.exe /backup` opens the interactive local backup manager. The following commands are also
+`xucrun /backup` opens the interactive local backup manager. The following commands are also
 available:
 
 ![Local backup manager](images/data-backups.png)
 
 ```text
-xucRun.exe /backup-create [<Description>]
-xucRun.exe /backup-list
-xucRun.exe /backup-restore
-xucRun.exe /backup-restore:<Backup-ID>
-xucRun.exe /backup-delete-all
+xucrun /backup-create [<Description>]
+xucrun /backup-list
+xucrun /backup-restore
+xucrun /backup-restore:<Backup-ID>
+xucrun /backup-delete-all
 ```
 
 A backup contains stored credentials, approvals, xucRun dialog security identifiers, and
@@ -161,23 +208,40 @@ Backups are stored separately from the active credentials and approvals under
 the computer. xucRun restores them only on the same computer; they are not a portable password
 export.
 
-[Uninstalling xucRun](INSTALLATION.md#update) also removes local backups.
+`xucrun /backup-restore:<Backup-ID>` and `xucrun /backup-delete-all` replace or delete stored
+data. After any required Windows UAC confirmation, xucRun therefore asks for confirmation in a
+dialog of its own, which for a restore shows the date and ID of the backup. These two commands
+cannot run unattended. If the confirmation is declined or remains unanswered for two minutes,
+nothing is changed and the command ends with exit code 1.
+
+[Uninstalling xucRun](INSTALLATION.md#uninstall) also removes local backups.
 
 ## Troubleshooting
 
+`xucrun /help` displays the complete local command overview. If the broker service was disabled,
+`xucrun /enable-broker` enables it again.
 
-`xucRun.exe /info` shows the shared client runtime information also used by the separately
+<a id="runtime-information"></a>
+
+### Display runtime information
+
+`xucrun /info` shows the shared client runtime information also used by the separately
 installed optional xucRun Tray add-on: version, copyright, path, architecture, effective language
 and loaded language DLL, signing certificate, current account including SID and elevation,
 configuration file, and client logging. The common configuration section also identifies the
 installed maintenance script. Core-specific sections add broker status, broker information
 events, and stored-data counts.
-`xucRun.exe /audit` checks security-relevant properties of the running installation and also
+
+![xucRun runtime information](images/runtime-information.png)
+
+<a id="security-diagnostics"></a>
+
+### Check the installation for security issues
+
+`xucrun /audit` checks security-relevant properties of the running installation and also
 identifies the verified certificate when the client signature is valid. If xucRun Tray is
 installed separately, the diagnostics also check its installed files and signatures, uninstall
-registration, and per-user autostart tasks. If the broker service was disabled,
-`xucRun.exe /enable-broker` enables it again. `xucRun.exe /help` displays the complete local command
-overview.
+registration, and per-user autostart tasks.
 
 The diagnostics explicitly verify the file protection, Authenticode trust, and expected signer
 of the installed `Install-xucRun.ps1` maintenance script and, when Tray is installed,
@@ -187,6 +251,10 @@ The report also confirms whether all required Windows protections of the running
 are active. A successful report summarizes the protected areas; a deviation identifies the
 affected protection and provides a restart and reinstall recommendation.
 
+![xucRun security diagnostics](images/security-audit.png)
+
+### Blocked elevated launch
+
 If xucRun reports that an elevated launch was blocked because UAC confirmation was unavailable,
 Windows Admin Approval Mode is not effective for the selected different account that is a member
 of the local Administrators group. This can particularly affect the built-in `Administrator`
@@ -194,22 +262,17 @@ account.
 
 ![Elevated cross-account launch blocked because UAC confirmation is unavailable](images/cross-account-elevation-blocked.png)
 
-### Runtime information
-
-![xucRun runtime information](images/runtime-information.png)
-
-### Security diagnostics
-
-![xucRun security diagnostics](images/security-audit.png)
+### Logs for troubleshooting
 
 For additional diagnostics, `ClientLogDirectory` can be configured to enable client log files
 named `xucRun_YYYYMMDD.log`. Broker warnings and errors are always written to the Windows
 Application event log under the `xucRunBroker` source and can be viewed in Windows Event Viewer
 under **Windows Logs → Application**. See
-[Configuration file and language](#configuration-file-and-language) for configuration details.
+[Configuration, language, and logging](#configuration-language-and-logging) for configuration details.
 
-## Configuration file and language
+<a id="configuration-file-and-language"></a>
 
+## Configuration, language, and logging
 
 xucRun uses the machine-wide configuration file
 `%ProgramFiles%\xucRun\xucRun.ini`. The installer creates it and updates the selected language
@@ -234,25 +297,21 @@ than appended to a setting.
 - `Language=auto` follows the current user's Windows display language, selecting German for a
   German display language and English otherwise. `Language=de` selects German explicitly, and
   `Language=en` selects English explicitly. The change applies to newly started xucRun processes.
-  Running Tray instances restart after a language change made through xucRun. Tray detects a
-  manual external change when its context menu is next opened and then restarts itself. Other
-  already running xucRun processes do not adopt the change. German and English are provided
-  through separate, signed language resource files. The localization architecture can be extended
-  with additional languages, but the current version supports only German and English.
+  Other already running xucRun processes do not adopt the change. The current version supports
+  German and English through separate, signed language resource files.
 - A missing or empty `ClientLogDirectory` disables client file logging. Specifying a path enables
   it. Environment variables are expanded in the context of each starting client. The path must
   be accessible to every client and wrapper account in use, with the permissions required to
-  create, append to, and delete log files. xucRun does not change the directory's access
-  permissions. If the configured directory, especially a network path, is unavailable, Windows
-  file-system timeouts can also delay the opening of the Tray context menu. The Tray enumerates
-  the existing log files at that point to update the corresponding actions and file count. For a
-  shared path, the administrator must therefore define the intended readers
-  and writers; accounts with modify access can also alter or delete the logs. Changes apply to
-  newly started client and wrapper processes. Running Tray reloads the value when its context menu
-  is next opened; until then, it continues to use its previous logging configuration. For each
+  create, append to, and delete log files. If the configured directory, especially a network
+  path, is unavailable, Windows file-system timeouts can delay affected client functions. xucRun
+  does not change the directory's access permissions. For a shared path, the administrator must
+  therefore define the intended readers and writers; accounts with modify access can also alter
+  or delete the logs. Changes apply to newly started client and wrapper processes. For each
   resolved log directory, xucRun appends to one dated log file per day but does not automatically
   rotate or delete client logs. These logs can contain program paths, account names, command
   lines, and target arguments. Do not pass passwords or other secrets as command-line arguments.
+  The optional Tray's response to language and logging changes is documented under
+  [Language and log files](https://github.com/HT64/xucRun-Tray/blob/main/README.md#language-and-log-files).
 - The broker always writes warnings, errors, and service and ACL startup messages to the event log
   described under [Troubleshooting](#troubleshooting). `BrokerInformationEvents=true`
   additionally logs routine information about pipe request processing there. If the setting is

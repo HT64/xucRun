@@ -851,7 +851,7 @@ namespace xucrun::administrative_status
 		if (!WaitNamedPipeW(pipeName.c_str(), ConsolePipeTimeoutMilliseconds))
 			return 1;
 		HANDLE pipe = CreateFileW(pipeName.c_str(), GENERIC_WRITE, 0, nullptr,
-			OPEN_EXISTING, 0, nullptr);
+			OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
 		if (pipe == INVALID_HANDLE_VALUE)
 			return 1;
 

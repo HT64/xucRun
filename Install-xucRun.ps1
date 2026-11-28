@@ -4,7 +4,13 @@ Installs, updates, or uninstalls xucRun on the local Windows computer.
 
 .DESCRIPTION
 In install mode, validates that every required executable and script has a valid,
-trusted Authenticode signature from one common signer. It then copies the
+trusted Authenticode signature from one common signer. Before anything is
+copied, it prepares the broker data directory ProgramData\xucRun: a missing
+directory is created together with an access control list for administrators
+and SYSTEM only, and an existing one is accepted only if neither it nor any
+directory below it is a reparse point or owned by an account other than
+administrators or SYSTEM; otherwise installation stops without changes. It
+then copies the
 package into a staging directory that is created together with an access
 control list for administrators and SYSTEM only, rechecks the staged copies
 against the package signer, and records their SHA-256 hashes. The unsigned
@@ -62,13 +68,17 @@ Verifies the installed product, asks for confirmation, and uninstalls xucRun.
 .NOTES
 Requires Windows PowerShell 5.1, elevation, Windows service and registry
 facilities, and a complete package whose required files are validly signed by
-the same trusted certificate. Installation changes Program Files, HKLM,
+the same trusted certificate. The uninstall entry uses the absolute path to
+Windows PowerShell in the system directory. Installation changes Program Files, HKLM,
 machine PATH when requested, service configuration, and a temporary
 ProgramData staging directory named xucRun-Installer-<32 hexadecimal
 characters>. That directory is resolved through the Windows known folder, is
 created together with an access control list for administrators and SYSTEM
 only, and is removed on success and failure; an existing or differently
-protected staging path aborts the installation. Program Files, ProgramData,
+protected staging path aborts the installation. Installation also leaves the
+persistent broker data directory ProgramData\xucRun in place, restricted to
+administrators and SYSTEM; it refuses an existing data directory tree that
+contains a reparse point or a directory owned by another account. Program Files, ProgramData,
 and the Windows system directory that provides sc.exe are resolved through
 Windows known folders, never through environment variables inherited from the
 caller. Uninstallation deletes installed files, broker credentials and
@@ -102,7 +112,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $serviceName = 'xucRunBroker'
-$installationContractVersion = 3
+$installationContractVersion = 4
 $serviceDisplayName = 'xucRun Privileged Broker'
 $programFilesDirectory = [Environment]::GetFolderPath(
     [Environment+SpecialFolder]::ProgramFiles)
@@ -375,6 +385,41 @@ function Initialize-InstallerLogDirectory {
         }
     }
     Set-InstallDirectoryAcl -Path $installerLogDirectory
+}
+
+function Initialize-BrokerDataDirectory {
+    # The broker stores its data below this directory and takes over whatever
+    # already exists there. Entries that another account created beforehand
+    # would stay under that account's control. A missing directory is therefore
+    # created already restricted, and an existing tree is accepted only when
+    # every directory in it belongs to administrators or SYSTEM.
+    Assert-NotReparsePoint -Path $brokerStoreDirectory
+    if (-not (Test-Path -LiteralPath $brokerStoreDirectory)) {
+        New-ProtectedDirectory -Path $brokerStoreDirectory
+        return
+    }
+    if (-not (Test-Path -LiteralPath $brokerStoreDirectory -PathType Container)) {
+        throw "The xucRun data path is not a directory: $brokerStoreDirectory"
+    }
+    $sidType = [Security.Principal.SecurityIdentifier]
+    $pending = [Collections.Generic.Queue[string]]::new()
+    $pending.Enqueue($brokerStoreDirectory)
+    while ($pending.Count -gt 0) {
+        $directory = [IO.DirectoryInfo]::new($pending.Dequeue())
+        if (($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "The xucRun data directory contains a reparse point: $($directory.FullName)"
+        }
+        $owner = [IO.Directory]::GetAccessControl($directory.FullName,
+            [Security.AccessControl.AccessControlSections]::Owner).GetOwner($sidType)
+        if ($owner.Value -notin @('S-1-5-18', 'S-1-5-32-544')) {
+            throw ('The xucRun data directory was not created by administrators or ' +
+                "SYSTEM: $($directory.FullName). Inspect and remove it from an " +
+                'elevated console, then run the installation again.')
+        }
+        foreach ($child in $directory.GetDirectories()) {
+            $pending.Enqueue($child.FullName)
+        }
+    }
 }
 
 function Write-UninstallDiagnostic {
@@ -1069,6 +1114,7 @@ else {
     'en'
 }
 
+Initialize-BrokerDataDirectory
 $stagingDirectory = Join-Path $programDataDirectory (
     'xucRun-Installer-' + [Guid]::NewGuid().ToString('N'))
 New-ProtectedDirectory -Path $stagingDirectory
@@ -1207,9 +1253,11 @@ try {
         -PropertyType String -Value $installDirectory -Force | Out-Null
     New-ItemProperty -Path $uninstallRegistryPath -Name DisplayIcon `
         -PropertyType String -Value $installedClient -Force | Out-Null
+    $uninstallPowerShell = Join-Path ([Environment]::SystemDirectory) `
+        'WindowsPowerShell\v1.0\powershell.exe'
     New-ItemProperty -Path $uninstallRegistryPath -Name UninstallString `
         -PropertyType String -Value (
-            'powershell.exe -NoProfile -WindowStyle Hidden ' +
+            '"' + $uninstallPowerShell + '" -NoProfile -WindowStyle Hidden ' +
             '-ExecutionPolicy Bypass -File "' +
             $installedInstaller + '" -Uninstall') -Force | Out-Null
     New-ItemProperty -Path $uninstallRegistryPath -Name NoModify `

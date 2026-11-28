@@ -2,6 +2,7 @@
 // Approach: Implements the behavior with focused helpers built on shared xucRun interfaces and Windows APIs.
 #include "BrokerDirectoryOperations.h"
 
+#include <aclapi.h>
 #include <winternl.h>
 
 #include <array>
@@ -10,6 +11,7 @@
 #include <limits>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 namespace
 {
@@ -68,10 +70,68 @@ namespace
 		return name.find_first_of(L"\\/:") == std::wstring_view::npos &&
 			name.find(L'\0') == std::wstring_view::npos;
 	}
+
+	// Compares a SID with the user of the broker process. In service operation that user is
+	// LocalSystem; the self-tests run under the developer or build account.
+	bool IsProcessUser(PSID sid)
+	{
+		HANDLE token = nullptr;
+		if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+			return false;
+		DWORD size = 0;
+		GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+		std::vector<BYTE> buffer(size);
+		const bool read = size != 0 && GetTokenInformation(
+			token, TokenUser, buffer.data(), size, &size) == TRUE;
+		CloseHandle(token);
+		return read && EqualSid(sid,
+			reinterpret_cast<const TOKEN_USER*>(buffer.data())->User.Sid) == TRUE;
+	}
+
+	// Store files are created only by the broker. A file owned by another principal was
+	// placed there before the directory was hardened and must not be read as store data.
+	bool IsTrustedStoreOwner(PSID owner)
+	{
+		return owner && IsValidSid(owner) &&
+			(IsWellKnownSid(owner, WinLocalSystemSid) ||
+			 IsWellKnownSid(owner, WinBuiltinAdministratorsSid) ||
+			 IsProcessUser(owner));
+	}
+
+	bool IsOwnedByBrokerPrincipal(HANDLE file, DWORD& error)
+	{
+		PSID owner = nullptr;
+		PSECURITY_DESCRIPTOR descriptor = nullptr;
+		error = GetSecurityInfo(file, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION,
+			&owner, nullptr, nullptr, nullptr, &descriptor);
+		if (error != ERROR_SUCCESS)
+			return false;
+		const bool trusted = IsTrustedStoreOwner(owner);
+		LocalFree(descriptor);
+		error = trusted ? NO_ERROR : ERROR_INVALID_OWNER;
+		return trusted;
+	}
 }
 
 namespace xucrun::broker_directory
 {
+	bool RunStoreOwnerPolicySelfTest()
+	{
+		const auto isTrusted = [](WELL_KNOWN_SID_TYPE type) {
+			std::array<BYTE, SECURITY_MAX_SID_SIZE> sid = {};
+			DWORD size = static_cast<DWORD>(sid.size());
+			return CreateWellKnownSid(type, nullptr, sid.data(), &size) &&
+				IsTrustedStoreOwner(sid.data());
+		};
+		return isTrusted(WinLocalSystemSid) &&
+			isTrusted(WinBuiltinAdministratorsSid) &&
+			!isTrusted(WinBuiltinUsersSid) &&
+			!isTrusted(WinAuthenticatedUserSid) &&
+			!isTrusted(WinWorldSid) &&
+			!isTrusted(WinCreatorOwnerSid) &&
+			!IsTrustedStoreOwner(nullptr);
+	}
+
 	bool OpenFile(HANDLE directory, const std::wstring& name,
 		DWORD desiredAccess, DWORD shareAccess, OpenMode mode,
 		HANDLE& file, DWORD& error)
@@ -105,6 +165,11 @@ namespace xucrun::broker_directory
 		};
 		ACCESS_MASK nativeAccess = desiredAccess;
 		MapGenericMask(&nativeAccess, &mapping);
+		// Reading existing content additionally requires the owner, which is validated below.
+		const bool readsExistingData = mode == OpenMode::OpenExisting &&
+			(nativeAccess & FILE_READ_DATA) != 0;
+		if (readsExistingData)
+			nativeAccess |= READ_CONTROL;
 		const ULONG disposition = mode == OpenMode::CreateNew ? FILE_CREATE : FILE_OPEN;
 		ULONG createOptions = FILE_NON_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT |
 			FILE_SYNCHRONOUS_IO_NONALERT;
@@ -136,6 +201,12 @@ namespace xucrun::broker_directory
 			(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0)
 		{
 			error = ERROR_CANT_ACCESS_FILE;
+			CloseHandle(file);
+			file = INVALID_HANDLE_VALUE;
+			return false;
+		}
+		if (readsExistingData && !IsOwnedByBrokerPrincipal(file, error))
+		{
 			CloseHandle(file);
 			file = INVALID_HANDLE_VALUE;
 			return false;

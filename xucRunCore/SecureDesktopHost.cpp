@@ -19,6 +19,9 @@ namespace xucrun::secure_desktop
 {
 	namespace
 	{
+		constexpr wchar_t DesktopNamePrefix[] = L"xucRunSecure-";
+		constexpr std::size_t DesktopNameRandomCharacters = 32;
+
 		enum class HostWaitOutcome
 		{
 			ChildExited,
@@ -132,14 +135,14 @@ namespace xucrun::secure_desktop
 
 		std::wstring CreateDesktopName()
 		{
-			std::array<std::uint8_t, 16> random = {};
+			std::array<std::uint8_t, DesktopNameRandomCharacters / 2> random = {};
 			if (BCryptGenRandom(nullptr, random.data(), static_cast<ULONG>(random.size()),
 				BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
 			{
 				return {};
 			}
 			constexpr wchar_t digits[] = L"0123456789ABCDEF";
-			std::wstring name = L"xucRunSecure-";
+			std::wstring name = DesktopNamePrefix;
 			for (const std::uint8_t byte : random)
 			{
 				name.push_back(digits[byte >> 4]);
@@ -299,6 +302,18 @@ namespace xucrun::secure_desktop
 		CloseHandle(cancellation);
 		CloseHandle(child);
 		return cancelled && childExited && timedOut;
+	}
+
+	bool IsCurrentThreadOnPrivateDesktop()
+	{
+		constexpr std::size_t prefixLength = std::size(DesktopNamePrefix) - 1;
+		const HDESK desktop = GetThreadDesktop(GetCurrentThreadId());
+		wchar_t name[128] = {};
+		DWORD required = 0;
+		return desktop &&
+			GetUserObjectInformationW(desktop, UOI_NAME, name, sizeof(name), &required) &&
+			wcsncmp(name, DesktopNamePrefix, prefixLength) == 0 &&
+			wcslen(name) == prefixLength + DesktopNameRandomCharacters;
 	}
 
 	int RunHost(HANDLE helperToken, const wchar_t* helperPath,

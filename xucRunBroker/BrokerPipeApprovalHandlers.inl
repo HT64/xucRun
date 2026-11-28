@@ -150,6 +150,14 @@
 			result.status = xucrun::broker::ApprovalChallengeStatus::Denied;
 			result.windowsError = ERROR_ACCESS_DENIED;
 		}
+		else if (pending->helperStartMode ==
+			xucrun::broker::ApprovalHelperStartMode::ClientRunAsRequired &&
+			!BindClientStartedSecureHost(
+				helperProcessId, helperSessionId, *pending, error))
+		{
+			result.status = xucrun::broker::ApprovalChallengeStatus::Denied;
+			result.windowsError = error;
+		}
 		else
 		{
 			AccountIdentity clientAccount;
@@ -899,6 +907,7 @@
 			pending.elevationMode =
 				xucrun::broker::ElevationMode::RequireElevated;
 			pending.visibility = xucrun::broker::LaunchVisibility::Normal;
+			pending.userInterfaceLanguage = request.userInterfaceLanguage;
 			pending.systemLaunch = request.systemLaunch;
 			pending.trustedInstallerLaunch = request.trustedInstallerLaunch;
 			pending.userConfirmationRequired = true;
@@ -1129,6 +1138,7 @@
 			pending.scriptSha256 = boundScriptHash;
 			pending.elevationMode = result.elevationMode;
 			pending.visibility = result.visibility;
+			pending.userInterfaceLanguage = request.userInterfaceLanguage;
 			pending.writableElevatedTargetReason = writableElevatedTargetReason;
 			pending.diagnosticProfile = diagnosticProfile;
 			pending.trustedAdministrativeClientLaunch =

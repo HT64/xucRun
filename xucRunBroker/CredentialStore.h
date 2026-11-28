@@ -13,6 +13,10 @@
 
 namespace xucrun::broker_store
 {
+	// DPAPI-NG rule under which the broker protects all persistent data. Only the
+	// protecting principal can produce a blob that it can decrypt under this rule.
+	inline constexpr wchar_t ProtectionDescriptorRule[] = L"LOCAL=user";
+
 	std::recursive_mutex& TransactionMutex();
 	struct AccessContextInspection
 	{
@@ -31,6 +35,11 @@ namespace xucrun::broker_store
 		std::vector<std::uint8_t>& protectedSecret, DWORD& error);
 	bool UnprotectForValidation(std::span<const std::uint8_t> protectedSecret,
 		std::vector<std::uint8_t>& secret, DWORD& error);
+	// Decrypts broker-protected data and rejects every blob whose protection rule is not
+	// ProtectionDescriptorRule. Performs no store access and no caller-context check.
+	bool UnprotectBrokerSecret(std::span<const std::uint8_t> protectedSecret,
+		std::vector<std::uint8_t>& secret, DWORD& error);
+	bool RunProtectionDescriptorSelfTest(DWORD& error);
 	bool WriteProtected(const std::wstring& target,
 		std::span<const std::uint8_t> protectedSecret, DWORD& error);
 	bool ReadLastWritten(const std::wstring& target, std::uint64_t& lastWritten,

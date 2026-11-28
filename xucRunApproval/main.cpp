@@ -25,6 +25,8 @@
 
 namespace
 {
+	using xucrun::broker::EscapeApprovalDisplayText;
+
 	constexpr int UpdateCurrentButton = 130;
 	constexpr int UpdateAllButton = 131;
 	constexpr int WritableTargetApproveButton = 132;
@@ -201,7 +203,23 @@ namespace
 			effectiveImageLoadPolicy.PreferSystem32Images;
 	}
 
-	bool InitializeLanguage()
+	bool TryGetArgumentLanguage(const wchar_t* argument, bool& useGerman)
+	{
+		if (!argument)
+			return false;
+		const std::size_t length = wcslen(argument);
+		if (length < 3 || argument[length - 3] != L':')
+			return false;
+		if (_wcsicmp(argument + length - 2, L"de") == 0)
+			useGerman = true;
+		else if (_wcsicmp(argument + length - 2, L"en") == 0)
+			useGerman = false;
+		else
+			return false;
+		return true;
+	}
+
+	bool InitializeLanguage(const wchar_t* helperArgument)
 	{
 		std::array<wchar_t, 32768> modulePath = {};
 		const DWORD pathLength = GetModuleFileNameW(
@@ -221,8 +239,13 @@ namespace
 		if (_wcsicmp(language, L"de") == 0)
 			g_useGerman = true;
 		else if (_wcsicmp(language, L"auto") == 0)
-			g_useGerman =
-				PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_GERMAN;
+		{
+			if (!TryGetArgumentLanguage(helperArgument, g_useGerman))
+			{
+				g_useGerman =
+					PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_GERMAN;
+			}
+		}
 		else if (_wcsicmp(language, L"en") != 0)
 			return false;
 		return true;
@@ -378,7 +401,10 @@ namespace
 		if (!value || _wcsnicmp(value, Prefix, std::size(Prefix) - 1) != 0)
 			return false;
 		const wchar_t* hex = value + std::size(Prefix) - 1;
-		if (wcslen(hex) != challenge.size() * 2)
+		const std::size_t hexLength = challenge.size() * 2;
+		if (wcslen(hex) != hexLength + 3 || hex[hexLength] != L':' ||
+			(_wcsicmp(hex + hexLength + 1, L"de") != 0 &&
+			 _wcsicmp(hex + hexLength + 1, L"en") != 0))
 			return false;
 		for (std::size_t index = 0; index < challenge.size(); index++)
 		{
@@ -464,10 +490,11 @@ namespace
 		const std::wstring message = ToWindowsLineEndings(
 			AuthenticityMarkerText(
 				helperResponse.result.authenticityMarker,
-				displayedClientName) + L"\n\n" + std::wstring(Text(
+				EscapeApprovalDisplayText(displayedClientName)) + L"\n\n" +
+				std::wstring(Text(
 				L"Zugangsdaten auf dem geschützten privaten Desktop eingeben für ",
 				L"Enter credentials on the protected private desktop for ")) +
-				displayedAccountName);
+				EscapeApprovalDisplayText(displayedAccountName));
 		CREDUI_INFOW ui = {};
 		ui.cbSize = sizeof(ui);
 		ui.pszCaptionText = caption.c_str();
@@ -597,28 +624,6 @@ namespace
 		return text;
 	}
 
-	std::wstring EscapeApprovalDisplayText(const std::wstring& value)
-	{
-		constexpr wchar_t Digits[] = L"0123456789ABCDEF";
-		std::wstring text;
-		text.reserve(value.size());
-		for (const wchar_t character : value)
-		{
-			if (!xucrun::broker::IsUnsafeApprovalDisplayCharacter(character))
-			{
-				text.push_back(character);
-				continue;
-			}
-			const std::uint32_t code = static_cast<std::uint32_t>(character);
-			text += L"\\u";
-			text.push_back(Digits[(code >> 12) & 0x0f]);
-			text.push_back(Digits[(code >> 8) & 0x0f]);
-			text.push_back(Digits[(code >> 4) & 0x0f]);
-			text.push_back(Digits[code & 0x0f]);
-		}
-		return text;
-	}
-
 	std::wstring TrustStatus(std::int32_t status, bool trusted)
 	{
 		wchar_t statusCode[11] = {};
@@ -738,7 +743,7 @@ namespace
 		if (!details.signerSubject.empty())
 		{
 			text += Text(L"\nSignierer: ", L"\nSigner: ") +
-				details.signerSubject;
+				EscapeApprovalDisplayText(details.signerSubject);
 		}
 		const bool fingerprintPresent = std::any_of(
 			details.certificateSha256.begin(),
@@ -753,7 +758,7 @@ namespace
 		if (!details.issuerSubject.empty())
 		{
 			text += Text(L"\nAussteller: ", L"\nIssuer: ") +
-				details.issuerSubject;
+				EscapeApprovalDisplayText(details.issuerSubject);
 		}
 		const std::wstring validFrom =
 			FormatFileTime(details.certificateValidFrom, false);
@@ -775,7 +780,7 @@ namespace
 			{
 				text += Text(L"\nZeitstempelaussteller: ",
 					L"\nTimestamp authority: ") +
-					details.timestampSignerSubject;
+					EscapeApprovalDisplayText(details.timestampSignerSubject);
 			}
 		}
 		return text;
@@ -1761,9 +1766,9 @@ namespace
 		data += title.size() + 1;
 		WriteDefaultDialogFont(data, 50);
 
-		const std::wstring displayedClientName =
+		const std::wstring displayedClientName = EscapeApprovalDisplayText(
 			xucrun::documentation_names::DisplayAccount(
-				challenge.canonicalClientName);
+				challenge.canonicalClientName));
 		ApprovalDialogContext context = {
 			&decision, &challenge, &fixedDetails, &details, &challenge.authenticityMarker,
 			&displayedClientName, interpreterWarningType,
@@ -1839,13 +1844,16 @@ namespace
 		timedOut = false;
 		if (!challenge.approvalHelperView)
 			return false;
-		const std::wstring displayedClientName =
+		const std::wstring displayedClientName = EscapeApprovalDisplayText(
 			xucrun::documentation_names::DisplayAccount(
-				challenge.canonicalClientName);
+				challenge.canonicalClientName));
 		if (challenge.systemLaunchConfirmation ||
 			challenge.trustedInstallerLaunchConfirmation)
 		{
-			std::wstring command = L"\"" + challenge.finalExecutablePath + L"\"";
+			std::wstring command = L"\"" +
+				EscapeApprovalDisplayText(challenge.finalExecutablePath) + L"\"";
+			const std::wstring displayedWorkingDirectory =
+				EscapeApprovalDisplayText(challenge.workingDirectory);
 			if (!challenge.argumentTail.empty())
 				command += L" " + EscapeApprovalDisplayText(challenge.argumentTail);
 			const bool trustedInstaller =
@@ -1859,7 +1867,7 @@ namespace
 					L"and the effective NT SERVICE\\TrustedInstaller service identity:\n\n")) +
 					command + Text(L"\n\nArbeitsverzeichnis:\n",
 						L"\n\nWorking directory:\n") +
-					challenge.workingDirectory + Text(
+					displayedWorkingDirectory + Text(
 						L"\n\nDas gestartete Programm kann geschützte Windows-Dateien und "
 						L"Registrierungseinträge verändern. Änderungen können Windows Update, "
 						L"Komponentenreparatur oder den Systemstart beschädigen. Diese "
@@ -1874,7 +1882,7 @@ namespace
 					L"The following command will receive full LocalSystem privileges:\n\n")) +
 					command + Text(L"\n\nArbeitsverzeichnis:\n",
 						L"\n\nWorking directory:\n") +
-					challenge.workingDirectory;
+					displayedWorkingDirectory;
 			const TASKDIALOG_BUTTON buttons[] = {
 				{ trustedInstaller
 					? TrustedInstallerLaunchApproveButton
@@ -1912,9 +1920,9 @@ namespace
 				: xucrun::broker::ApprovalDecision::Deny;
 			return selected == approveButton;
 		}
-		const std::wstring displayedAccountName =
+		const std::wstring displayedAccountName = EscapeApprovalDisplayText(
 			xucrun::documentation_names::DisplayAccount(
-				challenge.canonicalAccountName);
+				challenge.canonicalAccountName));
 		std::wstring launchDetails;
 		switch (challenge.helperStartMode)
 		{
@@ -1940,9 +1948,11 @@ namespace
 			Text(L"\nZielkonto: ", L"\nTarget account: ") + displayedAccountName;
 		const std::wstring verifiedClient = std::wstring(Text(
 			L"Brokergeprüfter xucRun-Client: ",
-			L"Broker-verified xucRun client: ")) + challenge.clientPath;
+			L"Broker-verified xucRun client: ")) +
+			EscapeApprovalDisplayText(challenge.clientPath);
 		std::wstring details = std::wstring(Text(
-			L"Ziel: ", L"Target: ")) + challenge.finalExecutablePath +
+			L"Ziel: ", L"Target: ")) +
+			EscapeApprovalDisplayText(challenge.finalExecutablePath) +
 			L"\nSHA-256: " + Hex(challenge.executableSha256) +
 			Text(L"\nAuthenticode: ", L"\nAuthenticode: ") +
 			TrustStatus(challenge.executableTrustStatus,
@@ -1953,7 +1963,7 @@ namespace
 			Text(L"\n\nArgumente: ", L"\n\nArguments: ") +
 			EscapeApprovalDisplayText(challenge.argumentTail) +
 			Text(L"\nArbeitsverzeichnis: ", L"\nWorking directory: ") +
-			challenge.workingDirectory;
+			EscapeApprovalDisplayText(challenge.workingDirectory);
 		if (!challenge.directScriptPath.empty())
 		{
 			const bool scriptContentBound = std::any_of(
@@ -1961,7 +1971,7 @@ namespace
 				challenge.directScriptSha256.end(),
 				[](std::uint8_t value) { return value != 0; });
 			details += Text(L"\nDirektes Skript: ", L"\nDirect script: ") +
-				challenge.directScriptPath +
+				EscapeApprovalDisplayText(challenge.directScriptPath) +
 				Text(L"\nAuthenticode: ", L"\nAuthenticode: ") +
 				TrustStatus(challenge.directScriptTrustStatus,
 					challenge.directScriptSignatureTrusted) +
@@ -2048,7 +2058,8 @@ namespace
 				Text(L"Geänderten Programmhash freigeben?",
 				L"Approve the changed program hash?"),
 				firstStepDetails + Text(L"\n\nGeändertes Programm: ", L"\n\nChanged program: ") +
-				challenge.changedProgramPath + Text(L"\nAlter SHA-256: ", L"\nOld SHA-256: ") +
+				EscapeApprovalDisplayText(challenge.changedProgramPath) +
+				Text(L"\nAlter SHA-256: ", L"\nOld SHA-256: ") +
 				Hex(challenge.oldProgramSha256) + Text(L"\nNeuer SHA-256: ", L"\nNew SHA-256: ") +
 				Hex(challenge.newProgramSha256),
 				buttons, static_cast<UINT>(std::size(buttons)), timedOut);
@@ -2091,18 +2102,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
 	if (!ApplyEarlyProcessHardening())
 		return ERROR_ACCESS_DENIED;
-	if (!InitializeLanguage())
+
+	int argc = 0;
+	wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+	const wchar_t* helperArgument = argv && argc >= 2 ? argv[argc - 1] : nullptr;
+	if (!InitializeLanguage(helperArgument))
+	{
+		if (argv)
+			LocalFree(argv);
 		return ERROR_INVALID_DATA;
+	}
 	std::wstring documentationNameError;
 	if (!xucrun::documentation_names::Initialize(documentationNameError))
 	{
 		ShowMessageBox(documentationNameError,
 			L"xucRun - Documentation name mapping error", MB_OK | MB_ICONERROR);
+		if (argv)
+			LocalFree(argv);
 		return ERROR_INVALID_DATA;
 	}
-
-	int argc = 0;
-	wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
 #ifdef _DEBUG
 	if (argv && argc == 2 &&
 		_wcsicmp(argv[1], L"/credential-dialog-timeout-test") == 0)
@@ -2186,6 +2204,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 		LocalFree(argv);
 	if (!credentialCapture && !approval)
 		return ERROR_INVALID_PARAMETER;
+	// Only the bootstrap host places this process on the private desktop. Without it the
+	// dialogs would appear on the normal user desktop, so nothing is requested or shown.
+	if (!xucrun::secure_desktop::IsCurrentThreadOnPrivateDesktop())
+		return ERROR_ACCESS_DENIED;
 	if (credentialCapture)
 		return RunCredentialCapture(challengeId);
 
