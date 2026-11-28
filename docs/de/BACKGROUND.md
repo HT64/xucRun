@@ -23,25 +23,31 @@ das Thema von Grund auf anzugehen, und entwickelte eine eigenständige native L�
 Nachdem mit der Zeit immer mehr Arbeit in xucRun geflossen war, erschien es mir zu schade, das
 Werkzeug nur für mich zu behalten. Deshalb entschied ich mich, es als öffentliches
 Open-Source-Projekt auf GitHub zu veröffentlichen. Die Aufbereitung für andere Anwender erforderte
-jedoch zusätzliche Arbeit an Sicherheit, Bedienbarkeit, Installation und Dokumentation.
+jedoch viel zusätzliche Arbeit an Sicherheit, Bedienbarkeit, Installation und Dokumentation.
+Erst nachdem xucRun einen aus meiner Sicht angemessenen Reifegrad erreicht hatte, stellte ich die
+erste öffentliche Version bereit.
 
-Ein wesentlicher Teil dieses Aufwands folgte aus dem Ziel, den zusätzlichen Bedienkomfort nicht
-durch eine pauschale, weitreichende Freigabe zu erkaufen. Stattdessen sollen Anwender das
-Verhältnis zwischen Bedienkomfort und enger Begrenzung für ihren konkreten Anwendungsfall selbst
-festlegen und die Wirkung ihrer Auswahl nachvollziehen können. Daraus entstand unter anderem der
+Bei der Aufbereitung war mir besonders wichtig, den zusätzlichen Bedienkomfort nicht durch eine
+pauschale, weitreichende Freigabe zu erkaufen. Stattdessen sollen Anwender das Verhältnis zwischen
+Bedienkomfort und enger Begrenzung für ihren konkreten Anwendungsfall selbst festlegen und die
+Wirkung ihrer Auswahl nachvollziehen können. Daraus entstand unter anderem der
 differenzierte
 [Freigabedialog mit wählbarer Dauer und wählbarem Umfang](SECURITY_MODEL.md#freigabedialog-dauer-und-umfang).
 
 KI-gestützte Entwicklungswerkzeuge machten es mir als Einzelentwickler erst möglich, xucRun über
 meinen eigenen Anwendungsfall hinaus so weit auszuarbeiten, dass es für andere nutzbar und umfassend
-dokumentiert veröffentlicht werden konnte. Ich setze sie in zahlreichen interaktiven
-Entwicklungsschritten ein – bei der Programmierung und Refaktorierung, bei der Erstellung und
-Ausführung automatisierter Tests sowie bei der Dokumentation. Sie ersetzen weder meine fachlichen
-Entscheidungen noch die Prüfung der Ergebnisse oder meine Freigabe einer Veröffentlichung. Die
-Verantwortung für die entstandene Software liegt bei mir. Die jeweiligen Entwicklungsstände setzte
-ich bei meinen alltäglichen Tätigkeiten selbst ein und entwickelte xucRun auf Grundlage dieser
-Erfahrungen weiter. Erst nachdem xucRun einen aus meiner Sicht angemessenen Reifegrad erreicht
-hatte, stellte ich die erste öffentliche Version bereit.
+dokumentiert veröffentlicht werden konnte.
+
+Ich entwickle xucRun in vielen aufeinander aufbauenden Schritten. KI-gestützte Werkzeuge helfen
+mir, in jedem dieser Schritte die Details auszuarbeiten. Die Werkzeuge unterstützen mich unter
+anderem beim Refaktorieren, bei der Suche nach Schwachstellen, der Bewertung von
+Sicherheitsrisiken und der Auswahl und Umsetzung geeigneter Härtungsmaßnahmen sowie beim Erstellen
+und Ausführen automatisierter Tests und bei der Dokumentation. Ich prüfe jede vorgeschlagene
+Änderung im Detail und entscheide, ob und in welcher Form ich sie übernehme.
+
+Die Ergebnisse prüfe ich anhand des Quellcodes und der Tests. Außerdem nutze ich die Zwischenstände
+bei meinen alltäglichen Tätigkeiten am PC. Die Verantwortung für die Software und die Entscheidung
+über ihre Veröffentlichung liegen bei mir.
 
 xucRun ist zwar kein Werkzeug, auf das die Welt gewartet hat, für das flexible Ausführen von
 Anwendungen in einem anderen Benutzerkontext – mit oder ohne Rechteerhöhung – jedoch eine Art

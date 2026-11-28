@@ -9,8 +9,11 @@ Approach: Walks through package verification, installer choices, and post-instal
 ## Voraussetzungen
 
 - ein x64-Windows-System,
+- Windows PowerShell 5.1 für die Installation und Deinstallation,
 - der Installer oder das vollständig entpackte ZIP-Paket aus einem xucRun-Release,
 - Administratorrechte.
+
+Andere PowerShell-Versionen sind kein Ersatz.
 
 ## Releasepaket
 
@@ -196,7 +199,8 @@ zuvor gestoppter oder deaktivierter Brokerdienst bleibt gestoppt beziehungsweise
 
 ## Deinstallieren
 
-Über **Installierte Apps** oder:
+Auch die Deinstallation über **Installierte Apps** benötigt Windows PowerShell 5.1.
+Alternativ können Sie das installierte Skript direkt aufrufen:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass `

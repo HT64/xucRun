@@ -134,6 +134,28 @@ namespace xucrun::broker
 			(value >= 0xfff9 && value <= 0xfffb);
 	}
 
+	std::wstring EscapeApprovalDisplayText(const std::wstring& value)
+	{
+		constexpr wchar_t Digits[] = L"0123456789ABCDEF";
+		std::wstring text;
+		text.reserve(value.size());
+		for (const wchar_t character : value)
+		{
+			if (!IsUnsafeApprovalDisplayCharacter(character))
+			{
+				text.push_back(character);
+				continue;
+			}
+			const std::uint32_t code = static_cast<std::uint32_t>(character);
+			text += L"\\u";
+			text.push_back(Digits[(code >> 12) & 0x0f]);
+			text.push_back(Digits[(code >> 8) & 0x0f]);
+			text.push_back(Digits[(code >> 4) & 0x0f]);
+			text.push_back(Digits[code & 0x0f]);
+		}
+		return text;
+	}
+
 	// Creates a start request from the contract fields supplied by the caller.
 	LaunchRequest BuildLaunchRequest(
 		std::uint64_t requestId,
@@ -650,6 +672,13 @@ namespace xucrun::broker
 			IsValidBackupId(command.substr(std::size(restorePrefix) - 1));
 	}
 
+	bool IsDestructiveAdministrativeBackupCommand(
+		const std::wstring& command) noexcept
+	{
+		return IsValidAdministrativeBackupCommand(command) &&
+			(command == L"delete-all" || command.starts_with(L"restore:"));
+	}
+
 	bool ParseAdministrativeBackupCommandArgument(const std::wstring& argumentTail,
 		std::wstring& pipeToken, std::wstring& command) noexcept
 	{
@@ -981,6 +1010,11 @@ namespace xucrun::broker
 			return ContractValidationError::AccountSidTooLong;
 		if (request.systemLaunch && request.trustedInstallerLaunch)
 			return ContractValidationError::InvalidArguments;
+		if (request.userInterfaceLanguage != UserInterfaceLanguage::English &&
+			request.userInterfaceLanguage != UserInterfaceLanguage::German)
+		{
+			return ContractValidationError::InvalidUserInterfaceLanguage;
+		}
 		return request.visibility == LaunchVisibility::Normal ||
 			request.visibility == LaunchVisibility::Hidden ||
 			request.visibility == LaunchVisibility::HiddenMonitor

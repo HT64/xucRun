@@ -297,6 +297,14 @@ bool LaunchApprovedCredentialProcess(
 		clientToken = nullptr;
 	}
 	const bool crossAccount = clientToken != nullptr;
+	std::vector<std::uint8_t> callerLogonSid;
+	if (crossAccount && !ReadLogonSid(clientToken, callerLogonSid, error))
+	{
+		failedStage = L"cross-account client logon SID";
+		CloseHandle(clientToken);
+		CloseHandle(token);
+		return false;
+	}
 	if (clientToken)
 		CloseHandle(clientToken);
 	if (crossAccount)
@@ -359,6 +367,14 @@ bool LaunchApprovedCredentialProcess(
 	{
 		if (error == NO_ERROR)
 			error = GetLastError();
+		CloseHandle(token);
+		return false;
+	}
+
+	if (crossAccount && !RemoveLogonSidFromDefaultObjectGrants(
+		token, callerLogonSid.data(), error))
+	{
+		failedStage = L"cross-account default object permissions";
 		CloseHandle(token);
 		return false;
 	}

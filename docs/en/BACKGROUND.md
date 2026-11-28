@@ -21,23 +21,28 @@ dedicated native solution in C++.
 
 As more and more work went into xucRun, it eventually seemed a shame to keep the tool to myself. I
 therefore decided to publish it as a public open-source project on GitHub. Preparing it for other
-users required additional work on security, usability, installation, and documentation.
+users required substantial additional work on security, usability, installation, and documentation.
+I made the first version public only once I considered xucRun mature enough.
 
-A significant part of this effort followed from the aim of not achieving the additional
-convenience through a blanket, broad approval. Instead, users should be able to determine the
-balance between convenience and narrow scope for their specific use case and understand the
+When preparing xucRun for other users, I wanted to make it more convenient without relying on broad,
+blanket approvals. Instead, users should be able to determine the balance between convenience
+and narrow scope for their specific use case and understand the
 effect of their selection. This led, among other things, to the
 [differentiated approval dialog with selectable duration and scope](SECURITY_MODEL.md#approval-dialog-duration-and-scope).
 
 AI-assisted development tools made it possible for me as a sole developer to take xucRun beyond my
 own use case and develop it to a point where it could be published for others as a usable and
-comprehensively documented project. I use them in numerous interactive development steps—for
-programming and refactoring, for creating and running automated tests, and for documentation. They
-do not replace my technical decisions, verification of the results, or release approval.
-Responsibility for the resulting software remains mine. I used successive development versions in
-my everyday computer work and continued developing xucRun based on that experience. Only after
-xucRun had reached what I considered an appropriate level of maturity did I make the first public
-version available.
+comprehensively documented project.
+
+I develop xucRun in many steps, each building on the last. AI-assisted tools help me work out
+the details at each step. For example, the tools help me refactor code, look for vulnerabilities,
+assess security risks, choose and implement appropriate hardening measures, write and run automated
+tests, and document the software. I review each proposed change in detail and decide whether to
+adopt it and in what form.
+
+I verify the results by reviewing the source code and checking the tests. I also use intermediate
+versions for my everyday tasks on my PC. I remain responsible for the software and decide when it
+is ready for release.
 
 xucRun may not be a tool the world has been waiting for, but for launching applications in a
 different user context—with or without elevation—it is something of a Swiss Army knife.

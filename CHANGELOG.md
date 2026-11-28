@@ -8,7 +8,44 @@ and publication processes are not listed.
 The `0.x.x.x` version designation is not a quality rating. It will be retained until more
 practical experience and feedback from other user environments are available.
 
-## [Unreleased]
+## [0.9.1.9] - 2026-11-28
+
+This maintenance release focuses on hardening existing features and clarifying the related
+security guidance. It introduces no new features.
+
+### Changed
+
+- Direct backup restoration (`/backup-restore:<Backup-ID>`) and deletion of all backups
+  (`/backup-delete-all`) now require confirmation. Declining or leaving the dialog unanswered
+  for two minutes leaves the data unchanged.
+- Clarified the installer’s security guidance and documented that programs started without
+  elevation under a different account do not have a separate desktop for input.
+- The installation guide now states that installation and removal require Windows PowerShell 5.1.
+  Other PowerShell versions are not a substitute.
+
+### Fixed
+
+- Replacing a PowerShell session now treats the working directory as a literal path,
+  including when it contains apostrophes.
+- With `Language=auto`, the approval dialog on the protected desktop now also follows the
+  calling user's Windows display language, regardless of the target or confirmation account
+  used.
+
+### Security
+
+- The broker requires local target programs and working directories, even when the target
+  itself is local but xucRun is invoked from a network share.
+- Approval dialogs display invisible control characters explicitly, and client-started
+  approval helpers are bound to their private desktop.
+- Starting a program without elevation under a different account no longer grants access to its process
+  through the shared logon session by default. The program can still use the interactive desktop.
+- Hardened the handling of stored credentials and backups by validating file ownership and
+  the Windows protection applied to encrypted data.
+- Uninstalling from Windows settings uses Windows PowerShell directly from the system
+  directory rather than looking it up by name.
+- Elevated helper processes can return results without letting the receiving process impersonate them.
+- Temporary files and subdirectories extracted by the installer inherit permissions from the
+  protected extraction directory.
 
 ## [0.9.1.8] - 2026-11-14
 
@@ -209,7 +246,7 @@ recommended; installers of earlier versions should no longer be used.
   The graphical installer checks this requirement and offers the official Microsoft download if
   necessary.
 
-[Unreleased]: https://github.com/HT64/xucRun/compare/v0.9.1.8...HEAD
+[0.9.1.9]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.9
 [0.9.1.8]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.8
 [0.9.1.7]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.7
 [0.9.1.6]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.6

@@ -229,6 +229,66 @@
 		return false;
 	}
 
+	// Keep the shared SID in the token for interactive access, but do not grant it
+	// access to objects created with the token's default security descriptor.
+	bool RemoveLogonSidFromDefaultObjectGrants(HANDLE token, PSID logonSid, DWORD& error)
+	{
+		DWORD size = 0;
+		GetTokenInformation(token, TokenDefaultDacl, nullptr, 0, &size);
+		if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || size < sizeof(TOKEN_DEFAULT_DACL))
+		{
+			error = ERROR_INVALID_ACL;
+			return false;
+		}
+		std::vector<std::uint8_t> buffer(size);
+		if (!GetTokenInformation(token, TokenDefaultDacl, buffer.data(), size, &size))
+		{
+			error = GetLastError();
+			return false;
+		}
+		auto* defaults = reinterpret_cast<TOKEN_DEFAULT_DACL*>(buffer.data());
+		PACL acl = defaults->DefaultDacl;
+		if (!acl || !IsValidAcl(acl))
+		{
+			error = ERROR_INVALID_ACL;
+			return false;
+		}
+		bool changed = false;
+		for (DWORD index = acl->AceCount; index != 0;)
+		{
+			void* entry = nullptr;
+			if (!GetAce(acl, --index, &entry))
+			{
+				error = GetLastError();
+				return false;
+			}
+			const auto* header = static_cast<const ACE_HEADER*>(entry);
+			if (header->AceType == ACCESS_DENIED_ACE_TYPE)
+				continue;
+			if (header->AceType != ACCESS_ALLOWED_ACE_TYPE)
+			{
+				error = ERROR_INVALID_ACL;
+				return false;
+			}
+			auto* allowed = static_cast<ACCESS_ALLOWED_ACE*>(entry);
+			if (!EqualSid(&allowed->SidStart, logonSid))
+				continue;
+			if (!DeleteAce(acl, index))
+			{
+				error = GetLastError();
+				return false;
+			}
+			changed = true;
+		}
+		if (changed && !SetTokenInformation(token, TokenDefaultDacl, defaults, sizeof(*defaults)))
+		{
+			error = GetLastError();
+			return false;
+		}
+		error = NO_ERROR;
+		return true;
+	}
+
 	// Checks whether a DACL already grants the specified SID at least the required access.
 	bool HasAllowedAce(PACL acl, PSID sid, ACCESS_MASK requiredAccess,
 		BYTE requiredFlags)

@@ -9,7 +9,47 @@ aufgeführt.
 Die Versionskennzeichnung `0.x.x.x` ist keine Qualitätsbewertung. Sie wird beibehalten, bis mehr
 praktische Erfahrungen und Rückmeldungen aus anderen Benutzerumgebungen vorliegen.
 
-## [Unveröffentlicht]
+## [0.9.1.9] - 2026-11-28
+
+Diese Wartungsversion konzentriert sich auf die Härtung bestehender Funktionen und
+präzisiert die zugehörigen Sicherheitshinweise. Sie führt keine neuen Funktionen ein.
+
+### Geändert
+
+- Die direkte Wiederherstellung (`/backup-restore:<Backup-ID>`) und das Löschen aller
+  Sicherungen (`/backup-delete-all`) erfordern jetzt eine Bestätigung. Bei Ablehnung oder nach
+  zwei Minuten ohne Antwort bleiben die Daten unverändert.
+- Die Sicherheitshinweise im Installer wurden präzisiert. Die Dokumentation erklärt jetzt,
+  dass Programme, die ohne Rechteerhöhung unter einem anderen Konto gestartet werden, für
+  Eingaben nicht vom Desktop des angemeldeten Benutzers getrennt sind.
+- Die Installationsanleitung nennt jetzt Windows PowerShell 5.1 als Voraussetzung für die
+  Installation und Deinstallation. Andere PowerShell-Versionen sind kein Ersatz.
+
+### Behoben
+
+- Beim Ersetzen einer PowerShell-Sitzung wird das Arbeitsverzeichnis jetzt als wörtlicher Pfad
+  behandelt, auch wenn es Apostrophe enthält.
+- Bei `Language=auto` folgt jetzt auch der Freigabedialog auf dem geschützten Desktop der
+  Windows-Anzeigesprache des aufrufenden Benutzers, unabhängig vom verwendeten Ziel- oder
+  Bestätigungskonto.
+
+### Sicherheit
+
+- Der Broker verlangt lokale Zielprogramme und Arbeitsverzeichnisse. Das gilt auch dann, wenn
+  nur das aktuelle Verzeichnis auf einer Netzwerkfreigabe liegt.
+- Freigabedialoge stellen unsichtbare Steuerzeichen sichtbar dar. Vom Client gestartete
+  Freigabeassistenten sind an ihren privaten Desktop gebunden.
+- Beim Start ohne Rechteerhöhung unter einem anderen Konto erhält die gemeinsame Anmeldesitzung
+  standardmäßig keinen Zugriff mehr auf den Zielprozess. Das gestartete Programm kann den
+  Desktop weiterhin verwenden.
+- Beim Umgang mit gespeicherten Anmeldedaten und Sicherungen werden der Dateibesitzer und der
+  von Windows angewandte Schutz der verschlüsselten Daten geprüft.
+- Bei der Deinstallation über die Windows-Einstellungen wird Windows PowerShell direkt aus
+  dem Systemverzeichnis gestartet, statt nach dem Programmnamen zu suchen.
+- Hilfsprozesse mit erhöhten Rechten können Ergebnisse zurückmelden, ohne dass der empfangende
+  Prozess ihre Identität übernehmen kann.
+- Temporäre Dateien und Unterordner, die der Installer entpackt, erben die Zugriffsrechte
+  des geschützten Entpackverzeichnisses.
 
 ## [0.9.1.8] - 2026-11-14
 
@@ -225,7 +265,7 @@ mehr verwendet werden.
   Der grafische Installer prüft diese Voraussetzung und bietet bei Bedarf den offiziellen
   Microsoft-Download an.
 
-[Unveröffentlicht]: https://github.com/HT64/xucRun/compare/v0.9.1.8...HEAD
+[0.9.1.9]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.9
 [0.9.1.8]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.8
 [0.9.1.7]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.7
 [0.9.1.6]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.6

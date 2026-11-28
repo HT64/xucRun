@@ -276,7 +276,22 @@ for [protecting fixed invocations](USAGE.md#protecting-fixed-invocations). The o
 particularly those for the account, requested privileges, visibility, target path, and
 target-program hash, remain effective.
 
-Privileges do not end when a window is closed. Processes started by a program that was launched
+Operating a started program is not part of the binding either. A program started through xucRun
+runs in the Windows session and on the desktop of the signed-in user. For starts under another
+account without elevation, the broker does not grant process access through the shared logon
+session by default.
+That restriction does not isolate input on the desktop: Windows separates programs there by
+integrity level, not by user account. A program started with elevated
+privileges has a higher integrity level, so Windows does not allow programs of the signed-in user
+to control it through simulated input or window messages. A program started without elevation
+under another account has the same integrity level as the signed-in user's programs. They can
+operate its windows, for example through simulated keyboard and mouse input. While such a program
+is running, another program of the signed-in user can therefore act under the target account
+through it, as far as its user interface allows. An approval for an interactive program without
+elevation should therefore be assessed as if it covered everything that can be done through that
+program.
+
+Privileges also do not end when a window is closed. Processes started by a program that was launched
 through xucRun keep its account and privileges and can continue to run in the background after
 the original window has been closed or a time-limited approval has expired. The optional
 [xucRun Tray](USAGE.md#optional-tray) lists the processes started through xucRun and their recognized

@@ -14,7 +14,7 @@
 
 namespace xucrun::broker
 {
-	inline constexpr std::uint32_t ProtocolVersion = 48;
+	inline constexpr std::uint32_t ProtocolVersion = 49;
 	inline constexpr std::uint32_t PolicyDeniedWindowsError = 5;
 	inline constexpr std::size_t MaximumAccountSidLength = 184;
 	inline constexpr std::size_t MaximumPathLength = 32767;
@@ -263,6 +263,12 @@ namespace xucrun::broker
 		None,
 		BrokerStarted,
 		ClientRunAsRequired
+	};
+
+	enum class UserInterfaceLanguage : std::uint8_t
+	{
+		English,
+		German
 	};
 
 	enum class ApprovalPersistence : std::uint8_t
@@ -706,6 +712,10 @@ namespace xucrun::broker
 		std::wstring& description);
 	bool IsValidAdministrativeBackupCommand(
 		const std::wstring& command) noexcept;
+	// Identifies the valid backup commands that replace or delete stored data. The elevated
+	// command instance asks for confirmation before running one of them.
+	bool IsDestructiveAdministrativeBackupCommand(
+		const std::wstring& command) noexcept;
 	bool ParseAdministrativeBackupCommandArgument(const std::wstring& argumentTail,
 		std::wstring& pipeToken, std::wstring& command) noexcept;
 	bool ParseSetLanguageCommandArgument(const std::wstring& argumentTail,
@@ -850,6 +860,7 @@ namespace xucrun::broker
 		std::wstring workingDirectory;
 		ElevationMode elevationMode = ElevationMode::PreserveToken;
 		LaunchVisibility visibility = LaunchVisibility::Normal;
+		UserInterfaceLanguage userInterfaceLanguage = UserInterfaceLanguage::English;
 		bool systemLaunch = false;
 		bool trustedInstallerLaunch = false;
 	};
@@ -1011,6 +1022,9 @@ namespace xucrun::broker
 		const std::wstring& workingDirectory,
 		ElevationMode elevationMode);
 	bool IsUnsafeApprovalDisplayCharacter(wchar_t character) noexcept;
+	// Renders every unsafe approval display character as \uXXXX so text taken from the
+	// file system, a certificate, or account management cannot alter the dialog layout.
+	std::wstring EscapeApprovalDisplayText(const std::wstring& value);
 	ContractValidationError ValidateLaunchRequest(const LaunchRequest& request) noexcept;
 	ResultValidationError ValidateLaunchResult(const LaunchResult& result) noexcept;
 	ContractValidationError ValidateSystemLaunchRequest(

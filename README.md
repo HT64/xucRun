@@ -75,6 +75,8 @@ a machine-local certificate that establishes trust between the components.
 
 ![Graphical xucRun installer](docs/en/images/installer.png)
 
+Windows PowerShell 5.1 is required for installation and uninstallation. Other PowerShell versions
+are not a substitute.
 The [installation guide](docs/en/INSTALLATION.md) contains package verification, prerequisites,
 graphical and script-based installation, updates, Tray compatibility, and uninstallation.
 

@@ -21,6 +21,10 @@ namespace xucrun::broker_directory
 		DWORD attributes = 0;
 	};
 
+	// Opens a store file relative to its directory handle without following reparse points.
+	// Opening an existing file for reading fails with ERROR_INVALID_OWNER unless the file is
+	// owned by SYSTEM, the local administrators, or the broker process user; opening it only
+	// for deletion is not restricted so foreign files can still be removed.
 	bool OpenFile(HANDLE directory, const std::wstring& name,
 		DWORD desiredAccess, DWORD shareAccess, OpenMode mode,
 		HANDLE& file, DWORD& error);
@@ -31,4 +35,5 @@ namespace xucrun::broker_directory
 	bool DeleteFile(HANDLE directory, const std::wstring& name,
 		bool missingIsSuccess, DWORD& error);
 	bool Enumerate(HANDLE directory, std::vector<Entry>& entries, DWORD& error);
+	bool RunStoreOwnerPolicySelfTest();
 }

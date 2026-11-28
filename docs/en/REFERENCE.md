@@ -73,6 +73,13 @@ behind, a local administrator can remove it once the file is no longer in use. T
 automatic cleanup; the wrapper contains no credentials, stored arguments, or reusable
 authorization.
 
+The broker opens the target program and the working directory from which xucRun was invoked
+itself in order to verify them. Both must therefore be on a local volume of the computer, which
+includes removable drives. The broker rejects network paths such as `\\server\share\app.exe`,
+mapped network drives, and device paths before opening them; the long-path form `\\?\C:\...` of a
+local path is accepted. A program started through xucRun can still access network shares with the
+permissions of its account.
+
 ## Useful commands
 
 
@@ -200,6 +207,12 @@ Backups are stored separately from the active credentials and approvals under
 `%ProgramData%\xucRun\BrokerBackups`. xucRun uses Windows APIs for storage and binds the backups to
 the computer. xucRun restores them only on the same computer; they are not a portable password
 export.
+
+`xucrun /backup-restore:<Backup-ID>` and `xucrun /backup-delete-all` replace or delete stored
+data. After any required Windows UAC confirmation, xucRun therefore asks for confirmation in a
+dialog of its own, which for a restore shows the date and ID of the backup. These two commands
+cannot run unattended. If the confirmation is declined or remains unanswered for two minutes,
+nothing is changed and the command ends with exit code 1.
 
 [Uninstalling xucRun](INSTALLATION.md#uninstall) also removes local backups.
 

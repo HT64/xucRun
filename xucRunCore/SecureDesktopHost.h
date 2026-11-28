@@ -9,6 +9,10 @@ namespace xucrun::secure_desktop
 	bool RunSecurityDescriptorSelfTest();
 	bool RunCancellationWaitSelfTest();
 
+	// Reports whether the calling thread runs on a desktop created by RunHost. Sensitive
+	// dialogs use this to refuse to appear on the normal user desktop.
+	bool IsCurrentThreadOnPrivateDesktop();
+
 	int RunHost(HANDLE helperToken,
 		const wchar_t* helperPath,
 		const wchar_t* helperArgument,

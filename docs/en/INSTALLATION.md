@@ -9,8 +9,11 @@ Approach: Walks through package verification, installer choices, and post-instal
 ## Prerequisites
 
 - an x64 Windows system,
+- Windows PowerShell 5.1 for installation and uninstallation,
 - the installer or fully extracted ZIP package from an xucRun release,
 - administrator rights.
+
+Other PowerShell versions are not a substitute.
 
 ## Release package
 
@@ -188,7 +191,8 @@ stopped or disabled remains stopped or disabled.
 
 ## Uninstall
 
-Use **Installed apps** or:
+Uninstalling through **Installed apps** also requires Windows PowerShell 5.1.
+Alternatively, run the installed script directly:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass `

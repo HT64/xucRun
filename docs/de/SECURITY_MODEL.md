@@ -295,7 +295,23 @@ müssen deshalb weiterhin entsprechend geschützt sein; eine xucRun-Freigabe ers
 Brokerprüfungen, insbesondere zu Konto,
 angeforderten Rechten, Sichtbarkeit, Zielpfad und Zielprogrammhash, bleiben wirksam.
 
-Rechte enden nicht mit dem Schließen eines Fensters. Prozesse, die ein über xucRun gestartetes
+Auch die Bedienung eines gestarteten Programms gehört nicht zur Bindung. Ein über xucRun
+gestartetes Programm läuft in der Windows-Sitzung und auf dem Desktop des angemeldeten Benutzers.
+Beim Start unter einem anderen Konto ohne Rechteerhöhung gewährt der Broker über die gemeinsame
+Anmeldesitzung standardmäßig keinen Zugriff auf den Prozess. Das trennt jedoch nicht die
+Eingaben auf dem Desktop: Windows unterscheidet Programme dort nach ihrer Integritätsstufe und nicht nach dem
+Benutzerkonto. Ein mit erhöhten Rechten gestartetes Programm besitzt eine höhere
+Integritätsstufe; Windows lässt deshalb nicht zu, dass Programme des angemeldeten Benutzers es
+über simulierte Eingaben oder Fensternachrichten steuern. Ein ohne Rechteerhöhung unter einem
+anderen Konto gestartetes Programm besitzt dagegen dieselbe Integritätsstufe wie die Programme
+des angemeldeten Benutzers. Diese können seine Fenster bedienen, beispielsweise durch simulierte
+Tastatur- und Mauseingaben. Solange ein solches Programm läuft, kann also auch ein anderes
+Programm des angemeldeten Benutzers darüber unter dem Zielkonto handeln, soweit dessen
+Bedienoberfläche das zulässt. Eine Freigabe für ein interaktives Programm ohne Rechteerhöhung
+sollte deshalb so bewertet werden, als gälte sie für alles, was sich über dieses Programm
+ausführen lässt.
+
+Rechte enden außerdem nicht mit dem Schließen eines Fensters. Prozesse, die ein über xucRun gestartetes
 Programm selbst startet, behalten dessen Konto und Rechte und können im Hintergrund weiterlaufen,
 auch wenn das ursprüngliche Fenster geschlossen wurde oder eine zeitlich begrenzte Freigabe
 abgelaufen ist. Das optionale [xucRun Tray](USAGE.md#optionales-tray) listet die über xucRun gestarteten

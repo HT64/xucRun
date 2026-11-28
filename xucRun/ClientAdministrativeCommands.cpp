@@ -83,7 +83,7 @@ namespace
 		if (!WaitNamedPipeW(pipeName.c_str(), 15000))
 			return false;
 		HANDLE pipe = CreateFileW(pipeName.c_str(), GENERIC_WRITE, 0, nullptr,
-			OPEN_EXISTING, 0, nullptr);
+			OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
 		if (pipe == INVALID_HANDLE_VALUE)
 			return false;
 		DWORD transferred = 0;

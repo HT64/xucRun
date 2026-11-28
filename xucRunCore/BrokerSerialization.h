@@ -63,7 +63,7 @@ namespace xucrun::broker
 	inline constexpr std::size_t BrokerStopResultSize = 24;
 	inline constexpr std::size_t CredentialUseTestRequestHeaderSize = 24;
 	inline constexpr std::size_t CredentialUseTestResultSize = 28;
-	inline constexpr std::size_t ApprovalChallengeRequestHeaderSize = 40;
+	inline constexpr std::size_t ApprovalChallengeRequestHeaderSize = 41;
 	inline constexpr std::size_t ApprovalChallengeResultHeaderSize = 476;
 	inline constexpr std::size_t RelatedApprovalSummarySize = 48;
 	inline constexpr std::size_t ApprovalConfirmationRequestSize = 40;

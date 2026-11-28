@@ -383,6 +383,47 @@ namespace
 				L"The access entries do not exactly grant full access to SYSTEM and local administrators.",
 				L"Die Zugriffseinträge gewähren nicht exakt SYSTEM und lokalen Administratoren Vollzugriff."),
 				repairRemediation });
+
+		// The broker creates every file in its store directories itself. A file owned by
+		// another principal predates the directory hardening; the broker ignores it.
+		const std::wstring foreignFileRemediation = SelectAuditText(german,
+			L"Remove the file in an elevated console. The broker ignores store files "
+			L"that it did not create.",
+			L"Entfernen Sie die Datei in einer erhöhten Konsole. Der Broker ignoriert "
+			L"Store-Dateien, die er nicht selbst angelegt hat.");
+		constexpr std::size_t MaximumReportedForeignFiles = 8;
+		std::size_t reportedForeignFiles = 0;
+		WIN32_FIND_DATAW entry = {};
+		const HANDLE search = FindFirstFileW((path + L"\\*").c_str(), &entry);
+		if (search == INVALID_HANDLE_VALUE)
+			return;
+		do
+		{
+			if ((entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+				continue;
+			const std::wstring filePath = path + L"\\" + entry.cFileName;
+			PSID owner = nullptr;
+			PSECURITY_DESCRIPTOR descriptor = nullptr;
+			const DWORD status = GetNamedSecurityInfoW(
+				const_cast<LPWSTR>(filePath.c_str()), SE_FILE_OBJECT,
+				OWNER_SECURITY_INFORMATION, &owner, nullptr, nullptr, nullptr,
+				&descriptor);
+			const bool brokerOwned = status == ERROR_SUCCESS && owner &&
+				IsValidSid(owner) &&
+				(IsWellKnownSid(owner, WinLocalSystemSid) ||
+				 IsWellKnownSid(owner, WinBuiltinAdministratorsSid));
+			if (descriptor)
+				LocalFree(descriptor);
+			if (brokerOwned)
+				continue;
+			findings.push_back({ label + L": " + filePath, SelectAuditText(german,
+				L"The store file is not owned by SYSTEM or the local administrators.",
+				L"Die Store-Datei gehört weder SYSTEM noch den lokalen Administratoren."),
+				foreignFileRemediation });
+			reportedForeignFiles++;
+		} while (reportedForeignFiles < MaximumReportedForeignFiles &&
+			FindNextFileW(search, &entry));
+		FindClose(search);
 	}
 
 	void AuditInstallationSignature(const std::wstring& label, const std::wstring& path,

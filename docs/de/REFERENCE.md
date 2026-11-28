@@ -74,6 +74,13 @@ unerwarteten Brokerendes zurück, kann ein lokaler Administrator ihn manuell ent
 die Datei nicht mehr verwendet wird. Eine automatische Nachbereinigung gibt es nicht; der Wrapper enthält keine
 Anmeldedaten, gespeicherten Argumente oder wiederverwendbare Autorisierung.
 
+Der Broker öffnet das Zielprogramm und das Arbeitsverzeichnis, aus dem xucRun aufgerufen wurde,
+selbst, um sie zu prüfen. Beide müssen deshalb auf einem lokalen Datenträger des Rechners liegen;
+dazu zählen auch Wechseldatenträger. Netzwerkpfade wie `\\server\share\app.exe`, zugeordnete
+Netzlaufwerke und Gerätepfade weist der Broker ab, bevor er sie öffnet; die Langpfadform
+`\\?\C:\...` eines lokalen Pfads wird akzeptiert. Ein über xucRun gestartetes Programm kann
+weiterhin mit den Berechtigungen seines Kontos auf Netzwerkfreigaben zugreifen.
+
 ## Nützliche Befehle
 
 
@@ -204,6 +211,13 @@ Metadaten. Datensicherungen werden getrennt von den aktiven Anmeldedaten und Fre
 `%ProgramData%\xucRun\BrokerBackups` gespeichert. Für die Speicherung verwendet xucRun
 Windows-APIs und bindet die Datensicherungen an den Rechner. xucRun stellt sie nur auf demselben
 Rechner wieder her; sie sind kein portabler Kennwortexport.
+
+`xucrun /backup-restore:<Backup-ID>` und `xucrun /backup-delete-all` ersetzen beziehungsweise
+löschen gespeicherte Daten. Nach einer gegebenenfalls erforderlichen Windows-UAC-Bestätigung
+fragt xucRun deshalb in einem eigenen Dialog nach und zeigt bei einer Wiederherstellung Datum und
+ID der Sicherung. Diese beiden Befehle können nicht unbeaufsichtigt ablaufen. Wird die Rückfrage
+abgelehnt oder bleibt sie zwei Minuten unbeantwortet, wird nichts geändert, und der Befehl endet
+mit Exitcode 1.
 
 Auch die [Deinstallation](INSTALLATION.md#deinstallieren) entfernt die lokalen Sicherungen.
 

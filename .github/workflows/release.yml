@@ -7,26 +7,30 @@ on:
     tags:
       - 'v*.*.*.*'
 
-permissions:
-  contents: write
-  id-token: write
-  attestations: write
+permissions: {}
 
 concurrency:
   group: xucRun-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  create-draft-release:
-    name: Build and stage release
+  build-release:
+    name: Build and attest release assets
     runs-on: windows-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      artifact-id: ${{ steps.release-assets.outputs.artifact-id }}
 
     steps:
       - name: Check out tagged source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Validate release tag
         shell: powershell
@@ -35,7 +39,6 @@ jobs:
             throw "Release tag has an invalid format: $env:GITHUB_REF_NAME"
           }
           $version = $Matches[1]
-          git fetch origin main --no-tags
           git merge-base --is-ancestor $env:GITHUB_SHA origin/main
           if ($LASTEXITCODE -ne 0) {
             throw 'The release tag does not point to a commit on origin/main.'
@@ -113,24 +116,11 @@ jobs:
             artifacts/Release/${{ env.XUCRUN_RELEASE_VERSION }}/BUILD-TOOLCHAIN.txt
             artifacts/Release/${{ env.XUCRUN_RELEASE_VERSION }}/SHA256SUMS.txt
 
-      - name: Upload release preparation artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: xucRun-${{ env.XUCRUN_RELEASE_VERSION }}-release-assets
-          path: artifacts/Release/${{ env.XUCRUN_RELEASE_VERSION }}
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Create or update draft GitHub Release
+      - name: Generate release notes
         shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           $version = $env:XUCRUN_RELEASE_VERSION
-          $tag = $env:GITHUB_REF_NAME
           $releaseDirectory = Join-Path $PWD "artifacts\Release\$version"
-          $installerName = "xucRun-Installer-$version-x64.exe"
-          $archiveName = "xucRun-$version-x64.zip"
           $notesPath = Join-Path $releaseDirectory 'RELEASE-NOTES.md'
           powershell.exe -NoProfile -ExecutionPolicy Bypass `
             -File .\New-xucRun-ReleaseNotes.ps1 `
@@ -140,6 +130,52 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "Creating release notes failed with exit code $LASTEXITCODE."
           }
+
+      - name: Upload release preparation artifact
+        id: release-assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: xucRun-${{ env.XUCRUN_RELEASE_VERSION }}-release-assets
+          path: artifacts/Release/${{ env.XUCRUN_RELEASE_VERSION }}
+          if-no-files-found: error
+          retention-days: 30
+
+  create-draft-release:
+    name: Stage draft release
+    needs: build-release
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Validate release artifact ID
+        shell: powershell
+        env:
+          RELEASE_ARTIFACT_ID: ${{ needs.build-release.outputs.artifact-id }}
+        run: |
+          if ($env:RELEASE_ARTIFACT_ID -cnotmatch '^[1-9][0-9]*\z') {
+            throw 'The build job did not provide a valid release artifact ID.'
+          }
+
+      - name: Download release preparation artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.build-release.outputs.artifact-id }}
+          path: ${{ runner.temp }}/release-assets
+          merge-multiple: true
+
+      - name: Create or update draft GitHub Release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.Substring(1)
+          $releaseDirectory = Join-Path $env:RUNNER_TEMP 'release-assets'
+          $installerName = "xucRun-Installer-$version-x64.exe"
+          $archiveName = "xucRun-$version-x64.zip"
+          $notesPath = Join-Path $releaseDirectory 'RELEASE-NOTES.md'
 
           $existingReleases = @(
             gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" |

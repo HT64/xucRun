@@ -345,6 +345,8 @@ namespace
 			xucrun::broker::ElevationMode::PreserveToken;
 		xucrun::broker::LaunchVisibility visibility =
 			xucrun::broker::LaunchVisibility::Normal;
+		xucrun::broker::UserInterfaceLanguage userInterfaceLanguage =
+			xucrun::broker::UserInterfaceLanguage::English;
 		xucrun::broker::ApprovalFailureReason writableElevatedTargetReason =
 			xucrun::broker::ApprovalFailureReason::None;
 		bool diagnosticProfile = false;
@@ -473,8 +475,11 @@ namespace
 			xucrun::process_context::GetParentProcessId(childProcessId) == hostProcessId;
 	}
 
+	// Binds a client-started helper to its elevated bootstrap host. Only that host creates the
+	// private desktop, so a helper started without it must not receive challenge data.
+	template <typename PendingChallenge>
 	bool BindClientStartedSecureHost(DWORD helperProcessId, DWORD expectedSessionId,
-		PendingCredentialCaptureChallenge& pending, DWORD& error)
+		PendingChallenge& pending, DWORD& error)
 	{
 		const DWORD hostProcessId =
 			xucrun::process_context::GetParentProcessId(helperProcessId);
@@ -639,6 +644,13 @@ namespace
 			value.push_back(digits[byte & 0x0F]);
 		}
 		return value;
+	}
+
+	std::wstring ApprovalChallengeArgument(const PendingApprovalChallenge& pending)
+	{
+		return L"/challenge:" + ChallengeToHex(pending.challengeId) +
+			(pending.userInterfaceLanguage ==
+				xucrun::broker::UserInterfaceLanguage::German ? L":de" : L":en");
 	}
 
 	// Grants SYSTEM signal rights and the host account only the right to wait.
@@ -942,7 +954,7 @@ namespace
 			}
 			if (!LaunchSecureDesktopClientApproval(clientProcess, pending.clientSid,
 				pending.clientSessionId, helperPath.wstring(),
-				L"/challenge:" + ChallengeToHex(pending.challengeId),
+				ApprovalChallengeArgument(pending),
 				cancellationEventName,
 				static_cast<HANDLE>(pending.secureHostCancellationSignal.get()),
 				helperHostProcess, helperProcess, secureHostProcessId,
@@ -978,8 +990,7 @@ namespace
 			if (!LaunchApprovedCredentialProcess(clientProcess, accountIdentity, password,
 				pending.clientSessionId, pending.clientPath, helperPath.wstring(),
 				L"/secure-desktop-bootstrap /cancel-event:" + cancellationEventName +
-				L" /challenge:" +
-					ChallengeToHex(pending.challengeId),
+				L" " + ApprovalChallengeArgument(pending),
 				helperPath.parent_path().wstring(),
 				xucrun::broker::ElevationMode::RequireElevated,
 				xucrun::broker::LaunchVisibility::Normal,
@@ -2202,6 +2213,9 @@ namespace
 		requested = requested.lexically_normal();
 		displayedScriptPath = requested.native();
 
+		// A script outside the local volumes is shown but neither opened nor bound.
+		if (xucrun::files::ClassifyRequestedPath(displayedScriptPath) != NO_ERROR)
+			return;
 		HANDLE script = CreateFileW(displayedScriptPath.c_str(), GENERIC_READ,
 			FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
 			nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
@@ -2212,9 +2226,11 @@ namespace
 		std::vector<std::uint8_t> verifiedHash;
 		BY_HANDLE_FILE_INFORMATION information = {};
 		const bool identityRead =
+			GetFileType(script) == FILE_TYPE_DISK &&
 			GetFileInformationByHandle(script, &information) == TRUE &&
 			(information.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 &&
 			xucrun::files::ResolveFinalFilePathFromHandle(script, finalPath) &&
+			xucrun::files::ClassifyLocalVolumePath(finalPath) == NO_ERROR &&
 			xucrun::files::ComputeFileSHA256FromHandle(script, hash) &&
 			hash.size() == boundScriptHash.size();
 		xucrun::authenticode::VerificationResult trust;
@@ -2424,6 +2440,10 @@ namespace
 		finalPath.clear();
 		if (requestedPath.empty())
 			return true;
+		// As for the target, the directory must be on a local volume, decided before opening.
+		error = xucrun::files::ClassifyRequestedPath(requestedPath);
+		if (error != NO_ERROR)
+			return false;
 		HANDLE directory = CreateFileW(requestedPath.c_str(), FILE_READ_ATTRIBUTES,
 			FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
 			FILE_FLAG_BACKUP_SEMANTICS, nullptr);
@@ -2433,7 +2453,8 @@ namespace
 			return false;
 		}
 		BY_HANDLE_FILE_INFORMATION information = {};
-		const bool success = GetFileInformationByHandle(directory, &information) == TRUE &&
+		const bool success = GetFileType(directory) == FILE_TYPE_DISK &&
+			GetFileInformationByHandle(directory, &information) == TRUE &&
 			(information.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0 &&
 			xucrun::files::ResolveFinalFilePathFromHandle(directory, finalPath);
 		if (!success)
@@ -2443,6 +2464,15 @@ namespace
 				error = ERROR_DIRECTORY;
 		}
 		CloseHandle(directory);
+		if (success)
+		{
+			error = xucrun::files::ClassifyLocalVolumePath(finalPath);
+			if (error != NO_ERROR)
+			{
+				finalPath.clear();
+				return false;
+			}
+		}
 		return success;
 	}
 
@@ -2927,6 +2957,28 @@ namespace
 			IsCredentialCommitHost(pending, processId, sessionId);
 	}
 
+	// Verifies that a helper whose parent is not an authorized elevated bootstrap host is
+	// never bound to a client-started approval or credential challenge.
+	bool RunClientStartedSecureHostBindingSelfTest()
+	{
+		const DWORD processId = GetCurrentProcessId();
+		DWORD sessionId = 0;
+		if (!ProcessIdToSessionId(processId, &sessionId))
+			return false;
+		PendingApprovalChallenge approval;
+		PendingCredentialCaptureChallenge credential;
+		DWORD approvalError = NO_ERROR;
+		DWORD credentialError = NO_ERROR;
+		return !BindClientStartedSecureHost(
+				processId, sessionId, approval, approvalError) &&
+			approvalError != NO_ERROR && !approval.secureHostProcess &&
+			approval.secureHostProcessId == 0 &&
+			!BindClientStartedSecureHost(
+				processId, sessionId, credential, credentialError) &&
+			credentialError != NO_ERROR && !credential.secureHostProcess &&
+			credential.secureHostProcessId == 0;
+	}
+
 	bool RunUnboundScriptPersistenceSelfTest()
 	{
 		PendingApprovalChallenge pending;
@@ -3377,6 +3429,7 @@ namespace
 bool RunApprovalChallengeIdentitySelfTest()
 {
 	if (!RunEmptyPasswordCommitHostSelfTest() ||
+		!RunClientStartedSecureHostBindingSelfTest() ||
 		!RunDirectScriptArgumentSelfTest() ||
 		!RunUnboundScriptPersistenceSelfTest() ||
 		!RunDirectScriptLockSelfTest() ||

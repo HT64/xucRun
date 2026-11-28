@@ -193,6 +193,105 @@ namespace xucrun::files
 		return true;
 	}
 
+	AbsolutePathForm GetAbsolutePathForm(const std::wstring& absolutePath,
+		std::wstring& volumeRoot)
+	{
+		volumeRoot.clear();
+		const auto hasDriveRootAt = [&absolutePath](std::size_t offset) {
+			if (absolutePath.size() < offset + 3)
+				return false;
+			const wchar_t letter = absolutePath[offset];
+			return ((letter >= L'A' && letter <= L'Z') ||
+					(letter >= L'a' && letter <= L'z')) &&
+				absolutePath[offset + 1] == L':' && absolutePath[offset + 2] == L'\\';
+		};
+		if (hasDriveRootAt(0))
+		{
+			volumeRoot = absolutePath.substr(0, 3);
+			return AbsolutePathForm::DriveLetter;
+		}
+		constexpr wchar_t LongPathPrefix[] = L"\\\\?\\";
+		constexpr std::size_t LongPathPrefixLength = std::size(LongPathPrefix) - 1;
+		if (absolutePath.starts_with(LongPathPrefix))
+		{
+			if (hasDriveRootAt(LongPathPrefixLength))
+			{
+				volumeRoot = absolutePath.substr(LongPathPrefixLength, 3);
+				return AbsolutePathForm::DriveLetter;
+			}
+			const wchar_t* remainder = absolutePath.c_str() + LongPathPrefixLength;
+			if (_wcsnicmp(remainder, L"UNC\\", 4) == 0)
+				return AbsolutePathForm::Network;
+			// \\?\Volume{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}\ names a local volume.
+			constexpr wchar_t VolumePrefix[] = L"Volume{";
+			constexpr std::size_t VolumePrefixLength = std::size(VolumePrefix) - 1;
+			constexpr std::size_t GuidLength = 36;
+			const std::size_t closingBrace =
+				LongPathPrefixLength + VolumePrefixLength + GuidLength;
+			if (_wcsnicmp(remainder, VolumePrefix, VolumePrefixLength) == 0 &&
+				absolutePath.size() > closingBrace + 1 &&
+				absolutePath[closingBrace] == L'}' &&
+				absolutePath[closingBrace + 1] == L'\\')
+			{
+				volumeRoot = absolutePath.substr(0, closingBrace + 2);
+				return AbsolutePathForm::VolumeGuid;
+			}
+			return AbsolutePathForm::Unsupported;
+		}
+		if (absolutePath.starts_with(L"\\\\.\\"))
+			return AbsolutePathForm::Unsupported;
+		if (absolutePath.starts_with(L"\\\\"))
+			return AbsolutePathForm::Network;
+		return AbsolutePathForm::Unsupported;
+	}
+
+	DWORD ClassifyLocalVolumePath(const std::wstring& absolutePath)
+	{
+		std::wstring volumeRoot;
+		switch (GetAbsolutePathForm(absolutePath, volumeRoot))
+		{
+		case AbsolutePathForm::Network:
+			return ERROR_NETWORK_ACCESS_DENIED;
+		case AbsolutePathForm::Unsupported:
+			return ERROR_BAD_PATHNAME;
+		default:
+			break;
+		}
+		switch (GetDriveTypeW(volumeRoot.c_str()))
+		{
+		case DRIVE_FIXED:
+		case DRIVE_REMOVABLE:
+		case DRIVE_CDROM:
+		case DRIVE_RAMDISK:
+			return ERROR_SUCCESS;
+		case DRIVE_REMOTE:
+			return ERROR_NETWORK_ACCESS_DENIED;
+		case DRIVE_NO_ROOT_DIR:
+			return ERROR_PATH_NOT_FOUND;
+		default:
+			return ERROR_BAD_PATHNAME;
+		}
+	}
+
+	DWORD ClassifyRequestedPath(const std::wstring& requestedPath)
+	{
+		if (requestedPath.empty())
+			return ERROR_BAD_PATHNAME;
+		std::vector<wchar_t> absolutePath(32768);
+		const DWORD length = GetFullPathNameW(requestedPath.c_str(),
+			static_cast<DWORD>(absolutePath.size()), absolutePath.data(), nullptr);
+		if (length == 0)
+			return GetLastError();
+		if (length >= absolutePath.size())
+			return ERROR_FILENAME_EXCED_RANGE;
+		const std::wstring absolute(absolutePath.data(), length);
+		// A bare name is resolved through the search path and judged by its final path,
+		// unless Windows maps it to a device such as NUL or COM1.
+		if (requestedPath.find_first_of(L"\\/:") == std::wstring::npos)
+			return absolute.starts_with(L"\\\\.\\") ? ERROR_BAD_PATHNAME : ERROR_SUCCESS;
+		return ClassifyLocalVolumePath(absolute);
+	}
+
 	// Resolves a program input through the search path or an absolute path.
 	bool ResolveExecutablePath(const std::wstring& input, std::wstring& resolvedPath)
 	{

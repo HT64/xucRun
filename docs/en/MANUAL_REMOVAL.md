@@ -343,8 +343,9 @@ After all xucRun processes have ended, inspect the following locations:
 
 - each account's `%TEMP%` and any suitable volume named `RamDisk` for an exact
   `xucRun_wrapper_<32 hexadecimal characters>.bat` name;
-- `%ProgramData%` for `xucRun-Installer-<32 hexadecimal characters>` and
-  `xucRun-Signing-<32 hexadecimal characters>` directories;
+- `%ProgramData%` for `xucRun-Installer-{GUID}` (native extraction; hyphenated GUID in braces),
+  `xucRun-Installer-<32 hexadecimal characters>` (staging), and
+  `xucRun-Signing-<32 hexadecimal characters>` (signing) directories;
 - the `%TEMP%` directory of the account that started an installer for
   `xucRun-Installer-<32 hexadecimal characters>.stdout.log` and its corresponding `.stderr.log`
   file.

@@ -58,6 +58,17 @@ namespace
 			error == ERROR_PRIVILEGE_NOT_HELD;
 	}
 
+	// Logs each ignored foreign backup once per service run; callers hold the store lock.
+	void ReportForeignBackupOnce(const std::wstring& name)
+	{
+		static std::set<std::wstring> reported;
+		if (!reported.insert(name).second)
+			return;
+		LogTechnicalEvent(EVENTLOG_WARNING_TYPE,
+			L"Ignored backup file " + name +
+			L" because it was not created by the broker. Run xucRun /audit.");
+	}
+
 	bool OpenDirectory(const std::wstring& path, DWORD access,
 		HANDLE& handle, DWORD& error)
 	{
@@ -231,7 +242,7 @@ namespace
 	{
 		NCRYPT_DESCRIPTOR_HANDLE descriptor = nullptr;
 		SECURITY_STATUS status = NCryptCreateProtectionDescriptor(
-			L"LOCAL=user", 0, &descriptor);
+			xucrun::broker_store::ProtectionDescriptorRule, 0, &descriptor);
 		PBYTE output = nullptr;
 		ULONG outputSize = 0;
 		if (status == ERROR_SUCCESS)
@@ -252,30 +263,22 @@ namespace
 		return true;
 	}
 
+	// Decrypts an archive through the shared broker routine, which also rejects every blob
+	// that was not protected under the broker's own rule.
 	bool Unprotect(const std::vector<std::uint8_t>& protectedBytes,
 		std::vector<std::uint8_t>& plaintext, DWORD& error)
 	{
-		NCRYPT_DESCRIPTOR_HANDLE descriptor = nullptr;
-		PBYTE output = nullptr;
-		ULONG outputSize = 0;
-		const SECURITY_STATUS status = NCryptUnprotectSecret(&descriptor, 0,
-			protectedBytes.data(), static_cast<ULONG>(protectedBytes.size()),
-			nullptr, nullptr, &output, &outputSize);
-		if (descriptor) NCryptCloseProtectionDescriptor(descriptor);
-		if (status != ERROR_SUCCESS || !output || outputSize == 0 ||
-			outputSize > xucrun::backup::MaximumArchiveSize)
+		if (!xucrun::broker_store::UnprotectBrokerSecret(
+			protectedBytes, plaintext, error))
 		{
-			if (output)
-			{
-				SecureZeroMemory(output, outputSize);
-				LocalFree(output);
-			}
-			error = status == ERROR_SUCCESS ? ERROR_INVALID_DATA : static_cast<DWORD>(status);
 			return false;
 		}
-		plaintext.assign(output, output + outputSize);
-		SecureZeroMemory(output, outputSize);
-		LocalFree(output);
+		if (plaintext.size() > xucrun::backup::MaximumArchiveSize)
+		{
+			Erase(plaintext);
+			error = ERROR_INVALID_DATA;
+			return false;
+		}
 		error = NO_ERROR;
 		return true;
 	}
@@ -741,6 +744,18 @@ namespace
 				error = NO_ERROR;
 				return true;
 			}
+			// The broker never leaves a journal owned by another principal. Such a file was
+			// planted and must neither trigger a restore nor keep the service from starting.
+			if (error == ERROR_INVALID_OWNER &&
+				xucrun::broker_directory::DeleteFile(
+					directory, RestoreJournalName, true, error))
+			{
+				LogTechnicalEvent(EVENTLOG_WARNING_TYPE,
+					L"Removed a restore journal that was not created by the broker. "
+					L"No restore was performed. Run xucRun /audit.");
+				error = NO_ERROR;
+				return true;
+			}
 			return false;
 		}
 		exists = true;
@@ -1047,6 +1062,12 @@ namespace xucrun::backup_store
 			xucrun::backup::Archive archive;
 			if (!LoadArchive(directory.version, id, archive, error))
 			{
+				// A backup the broker did not create is never offered or restored.
+				if (error == ERROR_INVALID_OWNER)
+				{
+					ReportForeignBackupOnce(name);
+					continue;
+				}
 				success = false;
 				break;
 			}

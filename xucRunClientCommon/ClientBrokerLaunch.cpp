@@ -84,6 +84,9 @@ namespace xucrun::broker_launch
 		request.workingDirectory = workingDirectory;
 		request.elevationMode = broker::ElevationMode::RequireElevated;
 		request.visibility = broker::LaunchVisibility::Normal;
+		request.userInterfaceLanguage = localization::UsesGermanResources()
+			? broker::UserInterfaceLanguage::German
+			: broker::UserInterfaceLanguage::English;
 		request.systemLaunch =
 			identity == broker::PrivilegedLaunchIdentity::LocalSystem;
 		request.trustedInstallerLaunch =
@@ -166,7 +169,8 @@ namespace xucrun::broker_launch
 	{
 		// Starts only the installed sibling helper and passes no data beyond the opaque challenge ID.
 		bool LaunchApprovalHelperWithRunAs(
-			const broker::RequestNonce& challengeId, HANDLE& process, DWORD& error)
+			const broker::RequestNonce& challengeId,
+			broker::UserInterfaceLanguage language, HANDLE& process, DWORD& error)
 		{
 			process = nullptr;
 			std::vector<wchar_t> pathBuffer(512);
@@ -189,7 +193,8 @@ namespace xucrun::broker_launch
 				std::filesystem::path(std::wstring(pathBuffer.data(), pathLength))
 					.parent_path() / L"xucRunApproval.exe";
 			const std::wstring parameters = L"/secure-desktop-bootstrap /challenge:" +
-				targets::BytesToUpperHex(challengeId);
+				targets::BytesToUpperHex(challengeId) +
+				(language == broker::UserInterfaceLanguage::German ? L":de" : L":en");
 			const std::wstring workingDirectory = helperPath.parent_path().wstring();
 			SHELLEXECUTEINFOW executeInfo = { sizeof(executeInfo) };
 			executeInfo.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
@@ -359,6 +364,9 @@ namespace xucrun::broker_launch
 		request.workingDirectory = brokerWorkingDirectory;
 		request.elevationMode = elevationMode;
 		request.visibility = visibility;
+		request.userInterfaceLanguage = localization::UsesGermanResources()
+			? broker::UserInterfaceLanguage::German
+			: broker::UserInterfaceLanguage::English;
 		if (request.requestId == 0)
 		{
 			ui::ReportError(localization::GetText(
@@ -428,7 +436,8 @@ namespace xucrun::broker_launch
 				broker::ApprovalHelperStartMode::ClientRunAsRequired)
 			{
 				if (!LaunchApprovalHelperWithRunAs(
-					challenge.result.challengeId, helperProcess, helperError))
+					challenge.result.challengeId, request.userInterfaceLanguage,
+					helperProcess, helperError))
 				{
 					if (helperError != ERROR_CANCELLED)
 					{

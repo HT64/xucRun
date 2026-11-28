@@ -353,9 +353,9 @@ Prüfen Sie nach dem Ende aller xucRun-Prozesse folgende Orte:
 
 - `%TEMP%` jedes Kontos und geeignete Laufwerke namens `RamDisk` auf einen exakten Namen
   `xucRun_wrapper_<32 hexadezimale Zeichen>.bat`;
-- `%ProgramData%` auf Verzeichnisse namens
-  `xucRun-Installer-<32 hexadezimale Zeichen>` und
-  `xucRun-Signing-<32 hexadezimale Zeichen>`;
+- `%ProgramData%` auf die Verzeichnisse `xucRun-Installer-{GUID}` (natives Entpacken; GUID mit
+  Bindestrichen und geschweiften Klammern), `xucRun-Installer-<32 hexadezimale Zeichen>`
+  (Bereitstellung) und `xucRun-Signing-<32 hexadezimale Zeichen>` (Signierung);
 - `%TEMP%` des Kontos, das einen Installer gestartet hat, auf
   `xucRun-Installer-<32 hexadezimale Zeichen>.stdout.log` und die entsprechende
   `.stderr.log`-Datei.

@@ -6,6 +6,7 @@
 #include <ncryptprotect.h>
 #include <wincred.h>
 
+#include <algorithm>
 #include <mutex>
 
 namespace
@@ -63,18 +64,32 @@ namespace
 	}
 
 	// Decrypts a DPAPI-NG blob and clears the API output buffer immediately afterward.
+	// Only data protected for the decrypting principal itself is accepted: a blob carrying
+	// any other rule, such as a machine-wide one, can be produced by other accounts.
 	bool Unprotect(std::span<const std::uint8_t> protectedSecret,
 		std::vector<std::uint8_t>& secret, DWORD& error)
 	{
 		NCRYPT_DESCRIPTOR_HANDLE descriptor = nullptr;
 		PBYTE output = nullptr;
 		ULONG outputSize = 0;
-		const SECURITY_STATUS status = NCryptUnprotectSecret(&descriptor, 0,
+		SECURITY_STATUS status = NCryptUnprotectSecret(&descriptor, 0,
 			protectedSecret.data(), static_cast<ULONG>(protectedSecret.size()),
 			nullptr, nullptr, &output, &outputSize);
+		bool expectedRule = false;
+		if (status == ERROR_SUCCESS && descriptor)
+		{
+			void* rule = nullptr;
+			status = NCryptGetProtectionDescriptorInfo(descriptor, nullptr,
+				NCRYPT_PROTECTION_INFO_TYPE_DESCRIPTOR_STRING, &rule);
+			expectedRule = status == ERROR_SUCCESS && rule && _wcsicmp(
+				static_cast<const wchar_t*>(rule),
+				xucrun::broker_store::ProtectionDescriptorRule) == 0;
+			if (rule)
+				LocalFree(rule);
+		}
 		if (descriptor)
 			NCryptCloseProtectionDescriptor(descriptor);
-		if (status != ERROR_SUCCESS || !output || outputSize == 0)
+		if (status != ERROR_SUCCESS || !expectedRule || !output || outputSize == 0)
 		{
 			if (output)
 			{
@@ -99,6 +114,68 @@ namespace xucrun::broker_store
 	{
 		static std::recursive_mutex mutex;
 		return mutex;
+	}
+
+	bool UnprotectBrokerSecret(std::span<const std::uint8_t> protectedSecret,
+		std::vector<std::uint8_t>& secret, DWORD& error)
+	{
+		Erase(secret);
+		if (protectedSecret.empty())
+		{
+			error = ERROR_INVALID_PARAMETER;
+			return false;
+		}
+		if (!Unprotect(protectedSecret, secret, error))
+		{
+			Erase(secret);
+			return false;
+		}
+		error = NO_ERROR;
+		return true;
+	}
+
+	bool RunProtectionDescriptorSelfTest(DWORD& error)
+	{
+		constexpr std::uint8_t sample[] = { 0x78, 0x75, 0x63, 0x52, 0x75, 0x6E };
+		bool success = true;
+		// The broker rule must round-trip; a machine-wide rule decrypts for every account
+		// on the computer and must therefore be rejected even though decryption succeeds.
+		for (const wchar_t* rule : { ProtectionDescriptorRule, L"LOCAL=machine" })
+		{
+			const bool brokerRule = rule == ProtectionDescriptorRule;
+			NCRYPT_DESCRIPTOR_HANDLE descriptor = nullptr;
+			PBYTE blob = nullptr;
+			ULONG blobSize = 0;
+			SECURITY_STATUS status =
+				NCryptCreateProtectionDescriptor(rule, 0, &descriptor);
+			if (status == ERROR_SUCCESS)
+				status = NCryptProtectSecret(descriptor, 0, sample, sizeof(sample),
+					nullptr, nullptr, &blob, &blobSize);
+			if (descriptor)
+				NCryptCloseProtectionDescriptor(descriptor);
+			if (status != ERROR_SUCCESS || !blob || blobSize == 0)
+			{
+				if (blob)
+					LocalFree(blob);
+				error = status == ERROR_SUCCESS
+					? ERROR_INVALID_DATA : static_cast<DWORD>(status);
+				return false;
+			}
+			std::vector<std::uint8_t> plaintext;
+			DWORD unprotectError = NO_ERROR;
+			const bool accepted = UnprotectBrokerSecret(
+				std::span<const std::uint8_t>(blob, blobSize), plaintext, unprotectError);
+			LocalFree(blob);
+			const bool expected = brokerRule
+				? accepted && plaintext.size() == sizeof(sample) &&
+					std::equal(plaintext.begin(), plaintext.end(), sample)
+				: !accepted && plaintext.empty() &&
+					unprotectError == ERROR_INVALID_DATA;
+			Erase(plaintext);
+			success = success && expected;
+		}
+		error = success ? NO_ERROR : ERROR_INVALID_DATA;
+		return success;
 	}
 	// Validates the effective store context without reading credentials or other persistent data.
 	bool InspectAccessContext(AccessContextInspection& inspection, DWORD& error)
@@ -195,7 +272,7 @@ namespace xucrun::broker_store
 			: secret;
 		NCRYPT_DESCRIPTOR_HANDLE descriptor = nullptr;
 		SECURITY_STATUS status = NCryptCreateProtectionDescriptor(
-			L"LOCAL=user", 0, &descriptor);
+			ProtectionDescriptorRule, 0, &descriptor);
 		if (status != ERROR_SUCCESS)
 		{
 			error = static_cast<DWORD>(status);

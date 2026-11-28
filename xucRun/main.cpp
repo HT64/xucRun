@@ -183,7 +183,8 @@
 // - Replacement consoles:
 //     • cmd/tcc:     Preserve /c or /k and inject "cd /d <workdir>" unless an
 //                    absolute batch path must remain unchanged
-//     • PowerShell:  Inject "Set-Location '<workdir>'; <command>"
+//     • PowerShell:  Inject "Set-Location -LiteralPath '<workdir>'; <command>" with
+//                    every PowerShell single-quote variant in <workdir> doubled
 //
 // This causes shells to start in the original directory instead of C:\Windows\System32.
 //

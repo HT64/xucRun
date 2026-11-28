@@ -76,6 +76,8 @@ Zertifikat für das Vertrauen zwischen den Komponenten ein.
 
 ![Grafischer xucRun-Installer](docs/de/images/installer.png)
 
+Für die Installation und Deinstallation ist Windows PowerShell 5.1 erforderlich. Andere
+PowerShell-Versionen sind kein Ersatz.
 Die [Installationsanleitung](docs/de/INSTALLATION.md) beschreibt Paketprüfung, Voraussetzungen,
 grafische und skriptbasierte Installation, Aktualisierung, Tray-Kompatibilität und Deinstallation.
 
