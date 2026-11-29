@@ -260,10 +260,10 @@ namespace xucrun::broker_store
 	{
 		std::lock_guard lock(TransactionMutex());
 		if (!ValidateTarget(target, error) ||
-			secret.size() > CRED_MAX_CREDENTIAL_BLOB_SIZE ||
+			secret.size() > MaximumSecretSize ||
 			!EnsureLocalSystemContext(error))
 		{
-			if (secret.size() > CRED_MAX_CREDENTIAL_BLOB_SIZE)
+			if (secret.size() > MaximumSecretSize)
 				error = ERROR_INVALID_PARAMETER;
 			return false;
 		}

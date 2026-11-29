@@ -3581,7 +3581,8 @@ namespace
 			brokerApproval.targetHash[index] = static_cast<std::uint8_t>(32 + index);
 		}
 		std::vector<std::uint8_t> brokerSerialized =
-			xucrun::approval::SerializeBrokerApproval(brokerApproval, 4096);
+			xucrun::approval::SerializeBrokerApproval(
+				brokerApproval, xucrun::broker::MaximumApprovalEntrySize);
 		xucrun::approval::BrokerApprovalValue parsedBrokerApproval;
 		if (brokerSerialized.empty() ||
 			brokerSerialized[0] != xucrun::approval::BrokerApprovalVersion ||
@@ -3609,6 +3610,27 @@ namespace
 			std::cerr << "broker approval round trip failed\n";
 			failures++;
 		}
+		const std::size_t paddingCharacters =
+			(xucrun::broker::MaximumApprovalEntrySize - brokerSerialized.size()) / 2;
+		brokerApproval.callerPath.append(paddingCharacters, L'x');
+		brokerSerialized = xucrun::approval::SerializeBrokerApproval(
+			brokerApproval, xucrun::broker::MaximumApprovalEntrySize);
+		if (brokerSerialized.size() != xucrun::broker::MaximumApprovalEntrySize ||
+			!xucrun::approval::SerializeBrokerApproval(
+				brokerApproval,
+				xucrun::broker::MaximumApprovalEntrySize - 1).empty())
+		{
+			std::cerr << "broker approval storage boundary failed\n";
+			failures++;
+		}
+		brokerApproval.callerPath.push_back(L'x');
+		if (!xucrun::approval::SerializeBrokerApproval(
+			brokerApproval, xucrun::broker::MaximumApprovalEntrySize).empty())
+		{
+			std::cerr << "oversized broker approval accepted\n";
+			failures++;
+		}
+		brokerApproval.callerPath = L"C:\\Tools\\xucRun.exe";
 
 		brokerApproval.programScope =
 			xucrun::approval::BrokerApprovalProgramScope::ExactInvocation;
@@ -3618,7 +3640,8 @@ namespace
 		brokerApproval.scriptHash[0] = 0x42;
 		brokerApproval.scriptPath = L"C:\\Scripts\\task.ps1";
 		brokerSerialized =
-			xucrun::approval::SerializeBrokerApproval(brokerApproval, 4096);
+			xucrun::approval::SerializeBrokerApproval(
+				brokerApproval, xucrun::broker::MaximumApprovalEntrySize);
 		if (brokerSerialized.empty() ||
 			!xucrun::approval::DeserializeBrokerApproval(
 				brokerSerialized, parsedBrokerApproval) ||
@@ -3634,7 +3657,7 @@ namespace
 		}
 		brokerApproval.workingDirectory.clear();
 		if (!xucrun::approval::SerializeBrokerApproval(
-			brokerApproval, 4096).empty())
+			brokerApproval, xucrun::broker::MaximumApprovalEntrySize).empty())
 		{
 			std::cerr << "exact invocation approval without working directory accepted\n";
 			failures++;
@@ -3673,7 +3696,8 @@ namespace
 		}
 		brokerApproval.lifetime = xucrun::approval::BrokerApprovalLifetime::LogonSession;
 		brokerApproval.expiresAt = 0;
-		if (!xucrun::approval::SerializeBrokerApproval(brokerApproval, 4096).empty())
+		if (!xucrun::approval::SerializeBrokerApproval(
+			brokerApproval, xucrun::broker::MaximumApprovalEntrySize).empty())
 		{
 			std::cerr << "session approval without logon SID accepted\n";
 			failures++;

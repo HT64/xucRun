@@ -77,7 +77,8 @@ namespace xucrun::broker
 	inline constexpr std::size_t ApprovalListResultHeaderSize = 28;
 	inline constexpr std::size_t ApprovalResetRequestHeaderSize = 24;
 	inline constexpr std::size_t ApprovalResetResultSize = 28;
-	inline constexpr std::size_t MaximumApprovalEntrySize = 4096;
+	// Leaves 512 bytes for DPAPI-NG metadata in a 2560-byte Credential Manager blob.
+	inline constexpr std::size_t MaximumApprovalEntrySize = 2048;
 	inline constexpr std::size_t MaximumApprovalEntries =
 		MaximumAdministrativeApprovalEntries;
 	inline constexpr std::size_t MaximumApprovalListResultSize =

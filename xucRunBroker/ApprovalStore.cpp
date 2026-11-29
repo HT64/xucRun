@@ -3,6 +3,7 @@
 // Binds entries to owner, account, session, target identity, and validity period.
 #include "ApprovalStore.h"
 
+#include "../xucRunCore/BrokerSerialization.h"
 #include "BrokerTargetNaming.h"
 #include "CredentialStore.h"
 #include "TargetNaming.h"
@@ -14,7 +15,8 @@
 
 namespace
 {
-	constexpr std::size_t MaximumApprovalValueSize = 4096;
+	static_assert(xucrun::broker::MaximumApprovalEntrySize ==
+		xucrun::broker_store::MaximumSecretSize);
 
 	// Determines the machine-bound name prefix for stored approvals.
 	bool GetApprovalTargetPrefix(std::wstring& prefix, DWORD& error)
@@ -199,7 +201,8 @@ namespace xucrun::approval_store
 	bool Write(const xucrun::approval::BrokerApprovalValue& approval, DWORD& error)
 	{
 		const std::vector<std::uint8_t> value =
-			xucrun::approval::SerializeBrokerApproval(approval, MaximumApprovalValueSize);
+			xucrun::approval::SerializeBrokerApproval(
+				approval, xucrun::broker::MaximumApprovalEntrySize);
 		std::wstring target;
 		if (value.empty() || !BuildTarget(approval, target, error))
 		{
@@ -232,7 +235,7 @@ namespace xucrun::approval_store
 		}
 		const std::vector<std::uint8_t> expected =
 			xucrun::approval::SerializeBrokerApproval(
-				approval, MaximumApprovalValueSize);
+				approval, xucrun::broker::MaximumApprovalEntrySize);
 		std::vector<std::wstring> targets;
 		std::wstring prefix;
 		if (expected.empty() ||
