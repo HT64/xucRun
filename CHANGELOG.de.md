@@ -9,6 +9,12 @@ aufgeführt.
 Die Versionskennzeichnung `0.x.x.x` ist keine Qualitätsbewertung. Sie wird beibehalten, bis mehr
 praktische Erfahrungen und Rückmeldungen aus anderen Benutzerumgebungen vorliegen.
 
+## [0.9.1.10] - 2026-11-29
+
+Diese Wartungsversion erläutert ausschließlich die bereits dokumentierten Sicherheitshinweise
+ausführlicher und verständlicher. Das Sicherheitsverhalten und der Funktionsumfang von xucRun
+bleiben unverändert.
+
 ## [0.9.1.9] - 2026-11-28
 
 Diese Wartungsversion konzentriert sich auf die Härtung bestehender Funktionen und
@@ -265,6 +271,7 @@ mehr verwendet werden.
   Der grafische Installer prüft diese Voraussetzung und bietet bei Bedarf den offiziellen
   Microsoft-Download an.
 
+[0.9.1.10]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.10
 [0.9.1.9]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.9
 [0.9.1.8]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.8
 [0.9.1.7]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.7

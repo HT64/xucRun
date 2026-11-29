@@ -351,9 +351,9 @@ if (-not $getTextFunction) {
 foreach ($language in @('de', 'en')) {
     $readmeName = if ($language -eq 'de') { 'README.de.md' } else { 'README.md' }
     $heading = if ($language -eq 'de') {
-        'Sicherheitshinweis zu Anmeldedaten und Freigaben'
+        'Sicherheitshinweise'
     } else {
-        'Security notice on credentials and approvals'
+        'Security information'
     }
     $readme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $readmeName))
     $changelogName = if ($language -eq 'de') {

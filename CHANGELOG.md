@@ -8,6 +8,11 @@ and publication processes are not listed.
 The `0.x.x.x` version designation is not a quality rating. It will be retained until more
 practical experience and feedback from other user environments are available.
 
+## [0.9.1.10] - 2026-11-29
+
+This maintenance release only expands and clarifies security guidance that was already documented.
+xucRun's security behavior and functionality remain unchanged.
+
 ## [0.9.1.9] - 2026-11-28
 
 This maintenance release focuses on hardening existing features and clarifying the related
@@ -246,6 +251,7 @@ recommended; installers of earlier versions should no longer be used.
   The graphical installer checks this requirement and offers the official Microsoft download if
   necessary.
 
+[0.9.1.10]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.10
 [0.9.1.9]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.9
 [0.9.1.8]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.8
 [0.9.1.7]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.7
