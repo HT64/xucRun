@@ -259,24 +259,50 @@ und Diagnose.
 xucRun unterstützt x64-Ausgaben von Windows 10 und Windows 11 und benötigt Microsoft Visual C++
 Redistributable v14 für x64.
 
-Windows-UAC muss systemweit aktiviert bleiben. Für kontenübergreifende erhöhte Starts muss außerdem
-der Windows-Administratorbestätigungsmodus für das ausgewählte Administratorkonto aktiviert sein.
-Das betrifft insbesondere das integrierte Konto `Administrator`. Der Abschnitt
-[Voraussetzungen und Einsatzbereich](docs/de/SECURITY_MODEL.md#voraussetzungen-und-einsatzbereich)
-erläutert die Konfiguration und ihre systemweiten Auswirkungen.
+Bei Standardinstallationen der derzeit unterstützten Versionen von Windows 10 und Windows 11 ist
+Windows-UAC systemweit aktiviert und muss für die vorgesehenen Bestätigungs- und Erhöhungsabläufe
+von xucRun aktiviert bleiben. Für kontenübergreifende erhöhte Starts muss außerdem der
+Windows-Administratorbestätigungsmodus für das ausgewählte Administratorkonto aktiviert sein. Beim
+integrierten Konto `Administrator` ist dieser Modus nach aktuellem Stand standardmäßig deaktiviert
+und muss vor seiner Verwendung für kontenübergreifende erhöhte Starts aktiviert werden, sofern
+dies nicht bereits aus anderen Gründen geschehen ist. Weitere Details dazu finden Sie im Abschnitt
+[Voraussetzungen und Einsatzbereich](docs/de/SECURITY_MODEL.md#voraussetzungen-und-einsatzbereich).
 
-> **Schutzgrenzen:** xucRun verwendet Windows-APIs zur Speicherung von Anmeldedaten und muss sie
-> vorübergehend verarbeiten, um ein Programm unter einem anderen Benutzerkonto zu starten. Gegen
-> das Auslesen oder den Missbrauch durch ausreichend privilegierte Malware oder ein bereits
-> kompromittiertes System kann es keinen vollständigen Schutz bieten. xucRun sollte deshalb nur
-> auf vertrauenswürdigen, selbst verwalteten Systemen ohne erhöhten Schutzbedarf sowie möglichst
-> mit dedizierten, minimal berechtigten Zielkonten eingesetzt werden. Skripte, Verknüpfungen,
-> geplante Aufgaben und Konfigurationsdateien, die xucRun aufrufen oder seine Parameter vorgeben,
-> müssen ebenfalls vertrauenswürdig und vor unbefugten Änderungen geschützt sein.
+> **Sicherheitshinweise:** xucRun verwendet Windows-APIs zur
+> Speicherung von Anmeldedaten und muss sie vorübergehend verarbeiten, um ein Programm unter
+> einem anderen Benutzerkonto zu starten. Gegen das Auslesen oder den Missbrauch durch ausreichend
+> privilegierte Malware oder ein kompromittiertes System kann es keinen vollständigen Schutz
+> bieten.
+>
+> Diese Einschränkung gilt zwar für nahezu jede Software, ist bei Werkzeugen zur Rechteerhöhung
+> jedoch besonders hervorzuheben.
+> Schon Schadsoftware mit den Rechten eines Standardkontos könnte versuchen, xucRun als
+> Sprungbrett zu höheren Rechten zu nutzen. Dazu könnte sie einen Start anstoßen, der zu einer
+> noch gültigen Freigabe passt. Oder sie könnte einen vorgesehenen Aufruf manipulieren, wenn sie
+> Einfluss auf dessen Parameter hätte, beziehungsweise dessen Wirkung über veränderbare Skripte,
+> Konfigurationsdateien oder andere von der gestarteten Anwendung verwendete Daten beeinflussen.
+> Ob xucRun für den manipulierten Aufruf eine neue Freigabe verlangt, hängt davon ab, welchen
+> Umfang der Benutzer für die bestehende Freigabe gewählt hat.
+> Eine erforderliche Windows-UAC-Bestätigung bleibt davon unabhängig.
+>
+> Wie jeder mit Systemrechten ausgeführte Dienst bildet auch der im Hintergrund laufende
+> xucRun-Broker eine lokale Angriffsfläche. Seine
+> eingeschränkten Schnittstellen, die umfangreichen, mehrstufigen Prüfungen und weitere
+> Härtungsmaßnahmen begrenzen diese Angriffsfläche, können Implementierungsfehler oder unbekannte
+> Schwachstellen jedoch nicht vollständig ausschließen.
+>
+> Setzen Sie xucRun nur auf vertrauenswürdigen, selbst verwalteten Systemen ohne erhöhten
+> Schutzbedarf ein. Verwenden Sie für xucRun-Aufrufe nur vertrauenswürdige Anwendungen, Skripte,
+> Verknüpfungen und Konfigurationsdateien. Schützen Sie diese vor unbefugten Änderungen. Wählen Sie
+> Umfang und Dauer wiederverwendbarer Freigaben passend zu Ihrem Anwendungsfall und dem gewünschten
+> Verhältnis zwischen Bedienkomfort und enger Begrenzung. Die Wahl des Zielkontos ergibt sich aus
+> der für den Start benötigten Benutzeridentität und den erforderlichen Rechten. Verwenden Sie im
+> Sinne des Prinzips der geringsten Rechte (Least Privilege) kein höher privilegiertes Konto, wenn
+> dessen zusätzliche Rechte für den vorgesehenen Start nicht benötigt werden.
 
-Das vollständige [Sicherheitsmodell](docs/de/SECURITY_MODEL.md) dokumentiert die
-Broker-Vertrauensgrenze, Prüfung von Aufrufer und Startziel, Schutz der Anmeldedaten, Risiken fest
-konfigurierter Aufrufe und verbleibende Risiken.
+Das vollständige [Sicherheitsmodell](docs/de/SECURITY_MODEL.md) erläutert, wie xucRun Aufrufe
+prüft, Freigaben durchsetzt und Anmeldedaten schützt. Es beschreibt auch die Grenzen dieser
+Schutzmechanismen.
 
 ## Optionales Tray
 
@@ -287,9 +313,8 @@ müssen exakt übereinstimmen.
 
 ## Projekthintergrund
 
-[Hintergrund und Entstehung](docs/de/BACKGROUND.md) beschreiben, warum xucRun entwickelt wurde,
-welche praktischen Anforderungen es geprägt haben und welche Bedeutung die Sicherheitsaspekte
-haben.
+[Hintergrund und Entstehung](docs/de/BACKGROUND.md) beschreibt, aus welchem praktischen Bedarf
+xucRun entstand und welche Faktoren seine Entwicklung geprägt haben.
 
 ## Projekt unterstützen
 

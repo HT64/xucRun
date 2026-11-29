@@ -23,6 +23,8 @@ As more and more work went into xucRun, it eventually seemed a shame to keep the
 therefore decided to publish it as a public open-source project on GitHub. Preparing it for other
 users required substantial additional work on security, usability, installation, and documentation.
 I made the first version public only once I considered xucRun mature enough.
+I now continue developing xucRun in this repository and use both released versions and
+development builds for my daily tasks on my PC.
 
 When preparing xucRun for other users, I wanted to make it more convenient without relying on broad,
 blanket approvals. Instead, users should be able to determine the balance between convenience
@@ -30,29 +32,20 @@ and narrow scope for their specific use case and understand the
 effect of their selection. This led, among other things, to the
 [differentiated approval dialog with selectable duration and scope](SECURITY_MODEL.md#approval-dialog-duration-and-scope).
 
+Because xucRun processes stored credentials and uses a privileged service, preparing it for
+other users also meant clearly documenting its security objectives, safeguards, and remaining
+limitations.
+
 AI-assisted development tools made it possible for me as a sole developer to take xucRun beyond my
-own use case and develop it to a point where it could be published for others as a usable and
-comprehensively documented project.
+own use case and develop it to the point where I could publish it for other users. Thanks to AI
+assistance, xucRun has now reached what I consider a high standard of usability, security, and
+documentation, even compared with similar open-source projects.
 
-I develop xucRun in many steps, each building on the last. AI-assisted tools help me work out
-the details at each step. For example, the tools help me refactor code, look for vulnerabilities,
-assess security risks, choose and implement appropriate hardening measures, write and run automated
-tests, and document the software. I review each proposed change in detail and decide whether to
-adopt it and in what form.
+xucRun may not be a tool the world has been waiting for, but this combination of features
+addresses some very specific use cases.
 
-I verify the results by reviewing the source code and checking the tests. I also use intermediate
-versions for my everyday tasks on my PC. I remain responsible for the software and decide when it
-is ready for release.
-
-xucRun may not be a tool the world has been waiting for, but for launching applications in a
-different user context—with or without elevation—it is something of a Swiss Army knife.
-
-Because xucRun processes stored credentials and uses a privileged service, clearly documenting its
-security objectives, safeguards, and remaining limitations was particularly important to me.
-
-I develop xucRun as a public open-source project without commercial intent.
-
-I would be glad if xucRun proved as useful to other individual users as it has been to me.
+I develop xucRun as a public open-source project without commercial intent and would be glad
+if it proved as useful to other individual users as it has been to me.
 Feedback and suggestions about its use are welcome.
 
 — HT64

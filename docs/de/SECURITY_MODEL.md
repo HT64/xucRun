@@ -76,34 +76,68 @@ ein Kontextmenü, eine Desktopverknüpfung oder ein Skript.
 
 ## Voraussetzungen und Einsatzbereich
 
-Für kontenübergreifende erhöhte Starts muss für das ausgewählte Konto, das Mitglied der lokalen
-Administratorengruppe ist, der Windows-Administratorbestätigungsmodus aktiviert sein. Das betrifft
-insbesondere das integrierte Konto `Administrator`, für das dieser Modus deaktiviert sein kann.
-Andernfalls blockiert xucRun den Start, weil keine UAC-Bestätigung möglich wäre.
+Bei Standardinstallationen der derzeit von xucRun unterstützten Versionen von Windows 10 und
+Windows 11 ist Windows-UAC systemweit aktiviert und muss für die vorgesehenen Bestätigungs- und
+Erhöhungsabläufe von xucRun aktiviert bleiben. Für kontenübergreifende erhöhte Starts muss
+zusätzlich der Windows-Administratorbestätigungsmodus für das ausgewählte Administratorkonto
+aktiviert sein. Bei gewöhnlichen Administratorkonten ist dieser Modus normalerweise bereits
+aktiv. Beim integrierten Konto `Administrator` ist er nach aktuellem Stand dagegen standardmäßig
+deaktiviert und muss vor seiner Verwendung für kontenübergreifende erhöhte Starts aktiviert
+werden, sofern dies nicht bereits aus anderen Gründen geschehen ist. Ist der Modus für das
+ausgewählte Administratorkonto nicht aktiviert, blockiert xucRun den Start, weil keine
+UAC-Bestätigung möglich wäre.
 
-Für das integrierte Konto `Administrator` kann dieser Modus über die Windows-Sicherheitsrichtlinie
+Für das integrierte Konto `Administrator` kann der Modus über die Windows-Sicherheitsrichtlinie
 [Benutzerkontensteuerung: Administratorbestätigungsmodus für das integrierte Administratorkonto](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration#user-account-control-settings-list)
 aktiviert werden. Die entsprechende Registry-Einstellung ist der DWORD-Wert
 `FilterAdministratorToken` unter
 `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`; der Wert `1`
 aktiviert den Modus. Dadurch ändert sich das Verhalten des integrierten Kontos `Administrator`
-systemweit und nicht nur bei der Verwendung mit xucRun. Anwendungen dieses Kontos werden
-grundsätzlich mit einem gefilterten Token gestartet und verwenden bei benötigten
-Administratorrechten das konfigurierte Windows-UAC-Erhöhungsverhalten. UAC muss systemweit
-aktiviert bleiben. Nach der Änderung ist eine erneute Anmeldung erforderlich.
+systemweit und nicht nur bei der Verwendung mit xucRun. Anwendungen dieses Kontos werden dann
+standardmäßig ohne vollständige Administratorrechte gestartet. Werden Administratorrechte
+benötigt, greift das konfigurierte Windows-UAC-Erhöhungsverhalten. Nach der Änderung ist eine
+erneute Anmeldung erforderlich.
 
 xucRun ist für erfahrene Privatanwender und Entwickler auf selbst verwalteten Rechnern sowie in
 persönlichen Entwicklungs- und Testsystemen vorgesehen. Es ist keine Lösung für unbeaufsichtigte
 Rechteerhöhung, zentrale Rechteverwaltung oder Systeme mit erhöhtem Schutzbedarf.
 
-> **Schutzgrenzen:** xucRun verwendet Windows-APIs zur Speicherung von Anmeldedaten und muss sie
+> **Sicherheitshinweise:** xucRun verwendet Windows-APIs zur
+> Speicherung von Anmeldedaten und muss sie
 > vorübergehend verarbeiten, um ein Programm unter einem anderen Benutzerkonto zu starten. Gegen
-> das Auslesen oder den Missbrauch durch ausreichend privilegierte Malware oder ein bereits
-> kompromittiertes System kann es keinen vollständigen Schutz bieten. Dedizierte Zielkonten mit
-> den jeweils minimal erforderlichen Rechten begrenzen die möglichen Auswirkungen. Skripte,
-> Verknüpfungen, geplante Aufgaben und Konfigurationsdateien, die xucRun aufrufen oder seine
-> Parameter vorgeben, müssen ebenfalls vertrauenswürdig und vor unbefugten Änderungen geschützt
-> sein.
+> das Auslesen oder den Missbrauch durch ausreichend privilegierte Malware oder ein
+> kompromittiertes System kann es keinen vollständigen Schutz bieten.
+>
+> Diese Einschränkung gilt zwar für nahezu jede Software, ist bei Werkzeugen zur Rechteerhöhung
+> jedoch besonders hervorzuheben.
+> Schon Schadsoftware mit den Rechten eines Standardkontos könnte versuchen, xucRun als
+> Sprungbrett zu höheren Rechten zu nutzen. Dazu müsste sie kein hinterlegtes Kennwort auslesen:
+> Sie könnte einen Start mit bereits hinterlegten Anmeldedaten anstoßen, der zu einer noch
+> gültigen Freigabe passt. Oder sie könnte einen vorgesehenen Aufruf manipulieren, wenn sie
+> Einfluss auf dessen Parameter hätte, beziehungsweise dessen Wirkung über veränderbare Skripte,
+> Konfigurationsdateien oder andere von der gestarteten Anwendung verwendete Daten beeinflussen.
+> Ob die Freigabe auch für den manipulierten Aufruf gilt, hängt davon ab, welchen Umfang Sie beim
+> Erteilen der Freigabe gewählt haben.
+> Eine erforderliche Windows-UAC-Bestätigung bleibt bestehen, aber auch eine erwartete Abfrage
+> belegt nicht, dass die Aufrufparameter unverändert sind.
+>
+> Wie jeder mit Systemrechten ausgeführte Dienst bildet auch der im Hintergrund laufende
+> xucRun-Broker eine lokale Angriffsfläche. Seine
+> eingeschränkten Schnittstellen, die umfangreichen, mehrstufigen Prüfungen und weitere
+> Härtungsmaßnahmen begrenzen diese Angriffsfläche, können Implementierungsfehler oder unbekannte
+> Schwachstellen jedoch nicht vollständig ausschließen.
+>
+> Setzen Sie xucRun nur auf vertrauenswürdigen, selbst verwalteten Systemen ohne erhöhten
+> Schutzbedarf ein. Verwenden Sie nur vertrauenswürdige Skripte, Verknüpfungen, geplante Aufgaben
+> und Konfigurationsdateien für xucRun-Aufrufe und schützen Sie sie vor unbefugten Änderungen.
+> Wählen Sie Umfang und Dauer wiederverwendbarer Freigaben passend zu Ihrem Anwendungsfall und dem
+> gewünschten Verhältnis zwischen Bedienkomfort und enger Begrenzung. Die Wahl des Zielkontos
+> ergibt sich aus der für den Start benötigten Benutzeridentität und den erforderlichen Rechten.
+> Verwenden Sie im Sinne des Prinzips der geringsten Rechte (Least Privilege) kein höher
+> privilegiertes Konto, wenn dessen zusätzliche Rechte für den vorgesehenen Start nicht benötigt
+> werden. Die
+> [Grenzen einer Freigabe](#grenzen-einer-freigabe) erläutern, welche Änderungen die Bindung
+> erfasst und welche nicht.
 
 ## Freigaben und Windows-UAC
 
