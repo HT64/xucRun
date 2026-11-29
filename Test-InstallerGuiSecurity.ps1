@@ -22,8 +22,8 @@ license declaration in each README and fits
 above the full license text, and that the GUI connects the
 acknowledgment control to the installation gate. It also verifies that both
 localized checkbox labels distinguish agreement to the license terms from
-confirming that the security information was read and understood. The displayed security and
-status notices are compared with both README languages, and GUI text formatting
+confirming that the security information was read and understood. The displayed security
+notice is compared with both README languages, and GUI text formatting
 is checked with non-default Windows paths and a runtime version. It checks that the machine
 Core /info resources identify the project as open source under Apache License
 2.0 in both languages. It also checks that the machine
@@ -351,27 +351,11 @@ if (-not $getTextFunction) {
 foreach ($language in @('de', 'en')) {
     $readmeName = if ($language -eq 'de') { 'README.de.md' } else { 'README.md' }
     $heading = if ($language -eq 'de') {
-        'Schutzgrenzen'
+        'Sicherheitshinweis zu Anmeldedaten und Freigaben'
     } else {
-        'Protection boundaries'
-    }
-    $expectedStatus = if ($language -eq 'de') {
-        'xucRun wird aktiv gepflegt.'
-    } else {
-        'xucRun is actively maintained.'
-    }
-    if ($texts[$language].StatusNotice.Trim() -cne $expectedStatus) {
-        throw "Core installer project status is incorrect for '$language'."
-    }
-    $statusLabel = if ($language -eq 'de') {
-        'Projektstatus'
-    } else {
-        'Project status'
+        'Security notice on credentials and approvals'
     }
     $readme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $readmeName))
-    if (-not $readme.Contains("**${statusLabel}:** $expectedStatus")) {
-        throw "$readmeName differs from the installer project status."
-    }
     $changelogName = if ($language -eq 'de') {
         'CHANGELOG.de.md'
     } else {

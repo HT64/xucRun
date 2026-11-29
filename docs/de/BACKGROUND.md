@@ -26,6 +26,8 @@ Open-Source-Projekt auf GitHub zu veröffentlichen. Die Aufbereitung für andere
 jedoch viel zusätzliche Arbeit an Sicherheit, Bedienbarkeit, Installation und Dokumentation.
 Erst nachdem xucRun einen aus meiner Sicht angemessenen Reifegrad erreicht hatte, stellte ich die
 erste öffentliche Version bereit.
+Inzwischen entwickle ich xucRun in diesem Repository weiter und nutze bei meinen täglichen
+Aufgaben am PC sowohl veröffentlichte Versionen als auch Entwicklungsstände.
 
 Bei der Aufbereitung war mir besonders wichtig, den zusätzlichen Bedienkomfort nicht durch eine
 pauschale, weitreichende Freigabe zu erkaufen. Stattdessen sollen Anwender das Verhältnis zwischen
@@ -34,32 +36,21 @@ Wirkung ihrer Auswahl nachvollziehen können. Daraus entstand unter anderem der
 differenzierte
 [Freigabedialog mit wählbarer Dauer und wählbarem Umfang](SECURITY_MODEL.md#freigabedialog-dauer-und-umfang).
 
+Weil xucRun gespeicherte Anmeldedaten verarbeitet und einen privilegierten Dienst verwendet,
+gehörte zur Aufbereitung auch eine nachvollziehbare Darstellung der Sicherheitsziele,
+Schutzmaßnahmen und verbleibenden Grenzen.
+
 KI-gestützte Entwicklungswerkzeuge machten es mir als Einzelentwickler erst möglich, xucRun über
-meinen eigenen Anwendungsfall hinaus so weit auszuarbeiten, dass es für andere nutzbar und umfassend
-dokumentiert veröffentlicht werden konnte.
+meinen eigenen Anwendungsfall hinaus so weit auszuarbeiten, dass ich es für andere Anwender
+veröffentlichen konnte. Dank KI-Unterstützung hat xucRun aus meiner Sicht inzwischen einen hohen
+Stand bei Bedienbarkeit, Sicherheit und Dokumentation erreicht, auch im Vergleich mit ähnlichen
+Open-Source-Projekten.
 
-Ich entwickle xucRun in vielen aufeinander aufbauenden Schritten. KI-gestützte Werkzeuge helfen
-mir, in jedem dieser Schritte die Details auszuarbeiten. Die Werkzeuge unterstützen mich unter
-anderem beim Refaktorieren, bei der Suche nach Schwachstellen, der Bewertung von
-Sicherheitsrisiken und der Auswahl und Umsetzung geeigneter Härtungsmaßnahmen sowie beim Erstellen
-und Ausführen automatisierter Tests und bei der Dokumentation. Ich prüfe jede vorgeschlagene
-Änderung im Detail und entscheide, ob und in welcher Form ich sie übernehme.
+xucRun ist zwar kein Werkzeug, auf das die Welt gewartet hat, deckt aber mit dieser Kombination
+von Funktionen einige sehr spezifische Anwendungsfälle ab.
 
-Die Ergebnisse prüfe ich anhand des Quellcodes und der Tests. Außerdem nutze ich die Zwischenstände
-bei meinen alltäglichen Tätigkeiten am PC. Die Verantwortung für die Software und die Entscheidung
-über ihre Veröffentlichung liegen bei mir.
-
-xucRun ist zwar kein Werkzeug, auf das die Welt gewartet hat, für das flexible Ausführen von
-Anwendungen in einem anderen Benutzerkontext – mit oder ohne Rechteerhöhung – jedoch eine Art
-Schweizer Taschenmesser.
-
-Weil xucRun gespeicherte Anmeldedaten verarbeitet und einen privilegierten Dienst verwendet, war
-mir eine nachvollziehbare Darstellung der Sicherheitsziele, Schutzmaßnahmen und verbleibenden
-Grenzen besonders wichtig.
-
-Ich entwickle xucRun ohne kommerzielle Absicht als öffentliches Open-Source-Projekt.
-
-Ich würde mich freuen, wenn xucRun auch für andere Privatanwender so nützlich ist wie für mich.
+Ich entwickle xucRun ohne kommerzielle Absicht als öffentliches Open-Source-Projekt und würde
+mich freuen, wenn es auch für andere Privatanwender so nützlich ist wie für mich.
 Rückmeldungen und Anregungen zur Nutzung sind willkommen.
 
 — HT64

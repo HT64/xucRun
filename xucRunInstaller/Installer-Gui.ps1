@@ -177,11 +177,14 @@ $texts = @{
         ReadmeOpenFailed = 'Die README konnte nicht über den Windows-Desktop geöffnet werden. Öffnen Sie diese Adresse in Ihrem Browser:'
         LicenseReadFailed = 'Lizenztext oder Hinweise konnten nicht gelesen werden. Die Installation kann nicht fortgesetzt werden.'
         KnownFolderFailed = 'Die Windows-Ordner für Programme oder Programmdaten konnten nicht ermittelt werden. Die Installation kann nicht fortgesetzt werden.'
-        StatusNotice = @'
-xucRun wird aktiv gepflegt.
-'@
         SecurityNotice = @'
-xucRun verwendet Windows-APIs zur Speicherung von Anmeldedaten und muss sie vorübergehend verarbeiten, um ein Programm unter einem anderen Benutzerkonto zu starten. Gegen das Auslesen oder den Missbrauch durch ausreichend privilegierte Malware oder ein bereits kompromittiertes System kann es keinen vollständigen Schutz bieten. xucRun sollte deshalb nur auf vertrauenswürdigen, selbst verwalteten Systemen ohne erhöhten Schutzbedarf sowie möglichst mit dedizierten, minimal berechtigten Zielkonten eingesetzt werden. Skripte, Verknüpfungen, geplante Aufgaben und Konfigurationsdateien, die xucRun aufrufen oder seine Parameter vorgeben, müssen ebenfalls vertrauenswürdig und vor unbefugten Änderungen geschützt sein.
+xucRun verwendet Windows-APIs zur Speicherung von Anmeldedaten und muss sie vorübergehend verarbeiten, um ein Programm unter einem anderen Benutzerkonto zu starten. Gegen das Auslesen oder den Missbrauch durch ausreichend privilegierte Malware oder ein kompromittiertes System kann es keinen vollständigen Schutz bieten.
+
+Diese Einschränkung gilt zwar für nahezu jede Software, ist bei Werkzeugen zur Rechteerhöhung jedoch besonders hervorzuheben. Schon Schadsoftware mit den Rechten eines Standardkontos könnte versuchen, xucRun als Sprungbrett zu höheren Rechten zu nutzen. Dazu könnte sie einen Start anstoßen, der zu einer noch gültigen Freigabe passt. Oder sie könnte einen vorgesehenen Aufruf manipulieren, wenn sie Einfluss auf dessen Parameter hätte, beziehungsweise dessen Wirkung über veränderbare Skripte, Konfigurationsdateien oder andere von der gestarteten Anwendung verwendete Daten beeinflussen. Ob xucRun für den manipulierten Aufruf eine neue Freigabe verlangt, hängt davon ab, welchen Umfang der Benutzer für die bestehende Freigabe gewählt hat. Eine erforderliche Windows-UAC-Bestätigung bleibt davon unabhängig.
+
+Wie jeder mit Systemrechten ausgeführte Dienst bildet auch der im Hintergrund laufende xucRun-Broker eine lokale Angriffsfläche. Seine eingeschränkten Schnittstellen, die umfangreichen, mehrstufigen Prüfungen und weitere Härtungsmaßnahmen begrenzen diese Angriffsfläche, können Implementierungsfehler oder unbekannte Schwachstellen jedoch nicht vollständig ausschließen.
+
+Setzen Sie xucRun nur auf vertrauenswürdigen, selbst verwalteten Systemen ohne erhöhten Schutzbedarf ein. Verwenden Sie für xucRun-Aufrufe nur vertrauenswürdige Anwendungen, Skripte, Verknüpfungen und Konfigurationsdateien. Schützen Sie diese vor unbefugten Änderungen. Wählen Sie Umfang und Dauer wiederverwendbarer Freigaben passend zu Ihrem Anwendungsfall und dem gewünschten Verhältnis zwischen Bedienkomfort und enger Begrenzung. Die Wahl des Zielkontos ergibt sich aus der für den Start benötigten Benutzeridentität und den erforderlichen Rechten. Verwenden Sie im Sinne des Prinzips der geringsten Rechte (Least Privilege) kein höher privilegiertes Konto, wenn dessen zusätzliche Rechte für den vorgesehenen Start nicht benötigt werden.
 '@
         LanguageLabel = 'Programmsprache'
         LanguageHint = 'Später über xucRun.ini, mit dem optionalen Tray-Add-on auch direkt in dessen Menü änderbar.'
@@ -287,11 +290,14 @@ Bei der normalen Deinstallation führt die Erfolgsbestätigung entfernte Kompone
         ReadmeOpenFailed = 'The README could not be opened through the Windows desktop. Open this address in your browser:'
         LicenseReadFailed = 'The license text or notices could not be read. Installation cannot continue.'
         KnownFolderFailed = 'The Windows program or program data directory could not be determined. Installation cannot continue.'
-        StatusNotice = @'
-xucRun is actively maintained.
-'@
         SecurityNotice = @'
-xucRun uses Windows APIs to store credentials and must process them temporarily to start a program under another user account. It cannot provide complete protection against reading or misuse by sufficiently privileged malware or an already compromised system. xucRun should therefore be used only on trusted, self-managed systems that do not require an elevated level of protection, and preferably with dedicated target accounts having the minimum required privileges. Scripts, shortcuts, scheduled tasks, and configuration files that invoke xucRun or provide its parameters must also be trusted and protected against unauthorized modification.
+xucRun uses Windows APIs to store credentials and must process them temporarily to start a program under another user account. It cannot provide complete protection against reading or misuse by sufficiently privileged malware or a compromised system.
+
+Although this limitation applies to almost any software, it is particularly important to highlight for privilege-elevation tools. Even malware running with standard user privileges could try to use xucRun as a stepping stone to higher privileges. It could initiate a launch that matches an active approval. Alternatively, it could manipulate an intended invocation if it could influence its parameters, or affect its behavior through modifiable scripts, configuration files, or other data used by the launched application. Whether xucRun requires a new approval for the tampered invocation depends on the scope the user chose for the existing approval. Any required Windows UAC confirmation remains independent of that choice.
+
+Like any service running with system privileges, the xucRun broker operating in the background represents a local attack surface. Its restricted interfaces, extensive multi-stage validation, and additional hardening measures limit this attack surface but cannot completely rule out implementation defects or unknown vulnerabilities.
+
+Use xucRun only on trusted, self-managed systems that do not require an elevated level of protection. Use only trusted applications, scripts, shortcuts, and configuration files for xucRun invocations. Protect them against unauthorized changes. Choose the scope and duration of reusable approvals to suit your use case and your preferred balance between convenience and narrow scope. The choice of target account follows from the user identity and privileges required for the launch. In keeping with the principle of least privilege, do not use a more highly privileged account when its additional privileges are not needed for the intended launch.
 '@
         LanguageLabel = 'Application language'
         LanguageHint = 'Can be changed later in xucRun.ini or, with the optional Tray add-on, directly in its menu.'
@@ -1141,8 +1147,7 @@ function Update-Language {
     $details.Text = (Get-Text -Key Details -Arguments @(
         $programDataDirectory, $installDirectory, $installerLogDirectory,
         $minimumVcRuntimeVersion)).Trim()
-    $securityDetails.Text = (((Get-Text -Key StatusNotice).Trim() +
-        "`r`n`r`n" + (Get-Text -Key SecurityNotice).Trim()) `
+    $securityDetails.Text = ((Get-Text -Key SecurityNotice).Trim() `
         -replace "`r?`n", "`r`n")
     $readmeLink.Text = Get-Text -Key ReadmeLink
     $acknowledgment.Text = Get-Text -Key Acknowledgment

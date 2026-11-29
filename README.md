@@ -252,24 +252,48 @@ LocalSystem and TrustedInstaller launches, exit codes, backups, configuration, a
 xucRun supports x64 editions of Windows 10 and Windows 11 and requires the Microsoft Visual C++
 Redistributable v14 for x64.
 
-Windows UAC must remain enabled system-wide. Elevated cross-account launches additionally require
-Windows Admin Approval Mode for the selected administrator account, particularly the built-in
-`Administrator` account. The
-[requirements and intended use](docs/en/SECURITY_MODEL.md#requirements-and-intended-use) section
-explains the configuration and its system-wide effects.
+On standard installations of the Windows 10 and Windows 11 versions currently supported by xucRun,
+Windows UAC is enabled system-wide and must remain enabled for xucRun's intended confirmation and
+elevation workflows. Elevated cross-account launches additionally require Windows Admin Approval
+Mode to be enabled for the selected administrator account. For the built-in `Administrator`
+account, this mode is currently disabled by default and must be enabled before using that account
+for elevated cross-account launches, unless it has already been enabled for other reasons. For
+further details, see
+[Requirements and intended use](docs/en/SECURITY_MODEL.md#requirements-and-intended-use).
 
-> **Protection boundaries:** xucRun uses Windows APIs to store credentials and must process them
-> temporarily to start a program under another user account. It cannot provide complete protection
-> against reading or misuse by sufficiently privileged malware or an already compromised system.
-> xucRun should therefore be used only on trusted, self-managed systems that do not require an
-> elevated level of protection, and preferably with dedicated target accounts having the minimum
-> required privileges. Scripts, shortcuts, scheduled tasks, and configuration files that invoke
-> xucRun or provide its parameters must also be trusted and protected against unauthorized
-> modification.
+> **Security information:** xucRun uses Windows APIs to store credentials
+> and must process them temporarily to start a program under another user account. It cannot provide
+> complete protection against reading or misuse by sufficiently privileged malware or a
+> compromised system.
+>
+> Although this limitation applies to almost any software, it is particularly important to
+> highlight for privilege-elevation tools.
+> Even malware running with standard user privileges could try to use xucRun as a stepping stone
+> to higher privileges. It could initiate a launch that matches an active approval. Alternatively,
+> it could manipulate an intended invocation if it could influence its parameters, or affect its behavior
+> through modifiable scripts, configuration files, or other data used by the launched application.
+> Whether xucRun requires a new approval for the tampered invocation depends on the scope the user
+> chose for the existing approval.
+> Any required Windows UAC confirmation
+> remains independent of that choice.
+>
+> Like any service running with system privileges, the xucRun broker operating in the background
+> represents a local attack surface.
+> Its restricted interfaces, extensive multi-stage validation, and additional hardening measures
+> limit this attack surface but cannot completely rule out implementation defects or unknown
+> vulnerabilities.
+>
+> Use xucRun only on trusted, self-managed systems that do not require an elevated level of
+> protection. Use only trusted applications, scripts, shortcuts, and configuration files for xucRun
+> invocations. Protect them against unauthorized changes. Choose the scope and duration of reusable
+> approvals to suit your use case and your preferred balance between convenience and narrow scope.
+> The choice of target account follows from the user identity and privileges required for the
+> launch. In keeping with the principle of least privilege, do not use a more highly privileged
+> account when its additional privileges are not needed for the intended launch.
 
-The complete [security model](docs/en/SECURITY_MODEL.md) documents the broker trust boundary,
-caller and launch-target validation, credential protection, fixed-invocation risks, and residual
-risks.
+The complete [security model](docs/en/SECURITY_MODEL.md) explains how xucRun validates
+invocations, enforces approvals, and protects credentials. It also describes the limits of these
+protections.
 
 ## Optional Tray
 
@@ -279,8 +303,8 @@ fully usable without an installed or running Tray. Core and Tray versions must m
 
 ## Project background
 
-The [background and origins](docs/en/BACKGROUND.md) describe why xucRun was created, the practical
-needs that shaped it, and the significance of its security considerations.
+[Background and origins](docs/en/BACKGROUND.md) explains the practical need that led to xucRun
+and the factors that shaped its development.
 
 ## Support the project
 

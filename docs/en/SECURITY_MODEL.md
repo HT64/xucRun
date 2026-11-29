@@ -72,32 +72,60 @@ applies to launches from a console, context menu, desktop shortcut, or script.
 
 ## Requirements and intended use
 
-For elevated cross-account launches, Windows Admin Approval Mode must be enabled for the selected
-account that is a member of the local Administrators group. This particularly affects the built-in
-`Administrator` account, for which this mode may be disabled. Otherwise, xucRun blocks the launch
-because UAC confirmation would not be possible.
+On standard installations of the Windows 10 and Windows 11 versions currently supported by
+xucRun, Windows UAC is enabled system-wide and must remain enabled for xucRun's intended
+confirmation and elevation workflows. Elevated cross-account launches additionally require
+Windows Admin Approval Mode to be enabled for the selected administrator account. This mode is
+normally already enabled for regular administrator accounts. For the built-in `Administrator`
+account, however, it is currently disabled by default and must be enabled before using that account
+for elevated cross-account launches, unless it has already been enabled for other reasons. If the
+mode is not enabled for the selected administrator account, xucRun blocks the launch because UAC
+confirmation would not be possible.
 
 For the built-in `Administrator` account, this mode can be enabled through the Windows security
 policy [User Account Control: Admin Approval Mode for the Built-in Administrator account](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration#user-account-control-settings-list).
 The corresponding registry setting is the `FilterAdministratorToken` DWORD value under
 `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`; a value of `1`
 enables the mode. This changes the system-wide behavior of the built-in `Administrator` account,
-not only its behavior when used with xucRun. Applications run by this account generally start with
-a filtered token and use the configured Windows UAC elevation behavior when administrative
-privileges are required. UAC must remain enabled system-wide. Sign out and back in after changing
-the setting.
+not only its behavior when used with xucRun. Applications run by this account then start without
+full administrative privileges by default. When administrative privileges are required, the
+configured Windows UAC elevation behavior applies. Sign out and back in after changing the setting.
 
 xucRun is intended for experienced private users and developers on self-managed computers and in
 personal development and test systems. It is not a solution for unattended elevation, centralized
 privilege management, or systems requiring an elevated level of protection.
 
-> **Protection boundaries:** xucRun uses Windows APIs to store credentials and must process them
-> temporarily to start a program under another user account. It cannot provide complete protection
-> against reading or misuse by sufficiently privileged malware or an already compromised system.
-> Dedicated target accounts with only the permissions required for their purpose limit the
-> potential impact. Scripts, shortcuts, scheduled tasks, and configuration files that invoke
-> xucRun or provide its parameters must also be trusted and protected against unauthorized
-> modification.
+> **Security information:** xucRun uses Windows APIs to store credentials
+> and must process them temporarily to start a program under another user account. It cannot
+> provide complete protection against reading or misuse by sufficiently privileged malware or a
+> compromised system.
+>
+> Although this limitation applies to almost any software, it is particularly important to
+> highlight for privilege-elevation tools.
+> Even malware running with standard user privileges could try to use xucRun as a stepping stone
+> to higher privileges. It would not have to read a stored password: it could initiate a launch
+> that uses stored credentials and matches an active approval. Alternatively, it could manipulate
+> an intended invocation if it could influence its parameters, or affect its behavior through modifiable
+> scripts, configuration files, or other data used by the launched application. Whether the
+> approval also covers the tampered invocation depends on the scope you chose when granting it.
+> Any required Windows UAC confirmation still applies, but even an expected prompt does not
+> establish that the invocation parameters are unchanged.
+>
+> Like any service running with system privileges, the xucRun broker operating in the background
+> represents a local attack surface.
+> Its restricted interfaces, extensive multi-stage validation, and additional hardening measures
+> limit this attack surface but cannot completely rule out implementation defects or unknown
+> vulnerabilities.
+>
+> Use xucRun only on trusted, self-managed systems that do not require an elevated level of
+> protection. Use only trusted scripts, shortcuts, scheduled tasks, and configuration files for
+> xucRun invocations and protect them against unauthorized changes. Choose the scope and duration
+> of reusable approvals to suit your use case and your preferred balance between convenience and
+> narrow scope. The choice of target account follows from the user identity and privileges required
+> for the launch. In keeping with the principle of least privilege, do not use a more highly
+> privileged account when its additional privileges are not needed for the intended launch. The
+> [limits of an approval](#limits-of-an-approval) explain which changes the binding covers and
+> which it does not.
 
 ## Approvals and Windows UAC
 
