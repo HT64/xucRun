@@ -64,6 +64,12 @@ Sicherheitshinweise verstanden haben. Lizenztext, Hinweise sowie der Statushinwe
 und die Sicherheitshinweise der README sind auf getrennten Laschen auch offline verfügbar. Ein
 Link führt zur README.
 
+Die Oberfläche zeigt außerdem an, ob Windows-UAC systemweit aktiviert ist und ob der
+Administratorbestätigungsmodus für das integrierte Konto `Administrator` aktiviert ist. Ist eine
+der beiden Einstellungen deaktiviert oder nicht ermittelbar, führt ein zusätzlicher Link zur
+zugehörigen Erklärung im Sicherheitsmodell. Der Installer verändert diese Windows-Einstellungen
+nicht.
+
 Bei einer vorhandenen Installation zeigt die Oberfläche deren registrierte Version und den
 Zeitpunkt der Installation beziehungsweise letzten Aktualisierung an.
 

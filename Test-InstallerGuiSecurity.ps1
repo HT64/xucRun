@@ -15,7 +15,15 @@ disabled until license and security information are acknowledged, and during
 installation or when the certificate is ambiguous. Finally it checks that the machine
 installer remains authoritative for Tray compatibility during both graphical and manual
 installation, while the graphical installer disables installation for an incompatible Tray
-before runtime installation or package signing. Finally it checks that the machine
+before runtime installation or package signing. It verifies that automatic application
+language is selected by default, remains separate from the effective installer UI language,
+and is passed to the machine installer, while explicit German and English choices update both.
+It verifies that the graphical installer reports the configured Windows UAC and built-in
+Administrator Admin Approval Mode policies without changing them and exposes contextual
+documentation whenever either state is disabled or unavailable.
+It also verifies that the graphical installer uses the packaged red approval icon for its
+elevated window while retaining the standard xucRun application icon as a visible header logo.
+Finally it checks that the machine
 installer embeds the Apache license and notice without additional selling
 restrictions, that the translated license-tab introduction matches the
 license declaration in each README and fits
@@ -301,7 +309,17 @@ if ($errors.Count -ne 0) {
     throw "PowerShell parser error: $($errors.Message -join '; ')"
 }
 foreach ($contract in @(
-    '$script:language = Get-InitialInstallerLanguage',
+    '$script:initialInstallerLanguage = Get-InitialInstallerLanguage',
+    'Set-SelectedLanguage -SelectedLanguage ''auto''',
+    '@(''auto'', ''de'', ''en'')[',
+    '-Language'', $script:selectedLanguage',
+    '[Drawing.Icon]::ExtractAssociatedIcon($packageApprovalPath)',
+    '[Drawing.Icon]::ExtractAssociatedIcon($packageClientPath)',
+    '$form.Icon = $windowIcon',
+    '$logo.Image = $logoIcon.ToBitmap()',
+    '''EnableLUA''',
+    '''FilterAdministratorToken''',
+    '$uacDocumentationLink.Add_LinkClicked({',
     '$sessionUserSid\Control Panel\Desktop',
     '$sessionUserSid\Control Panel\International\User Profile',
     'PreferredUILanguages',
@@ -330,6 +348,30 @@ if (-not $textsAssignment) {
     throw 'Installer translations were not found.'
 }
 . ([scriptblock]::Create($textsAssignment.Extent.Text))
+$languageSelectionFunction = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+    $node.Name -eq 'Set-SelectedLanguage'
+}, $true)
+if (-not $languageSelectionFunction) {
+    throw 'Installer language selection logic was not found.'
+}
+& {
+    . ([scriptblock]::Create($languageSelectionFunction.Extent.Text))
+    $script:initialInstallerLanguage = 'de'
+    Set-SelectedLanguage -SelectedLanguage 'auto'
+    if ($script:selectedLanguage -ne 'auto' -or $script:language -ne 'de') {
+        throw 'Automatic language must retain the German effective installer language.'
+    }
+    Set-SelectedLanguage -SelectedLanguage 'en'
+    if ($script:selectedLanguage -ne 'en' -or $script:language -ne 'en') {
+        throw 'Explicit English must update the selection and installer UI language.'
+    }
+    Set-SelectedLanguage -SelectedLanguage 'de'
+    if ($script:selectedLanguage -ne 'de' -or $script:language -ne 'de') {
+        throw 'Explicit German must update the selection and installer UI language.'
+    }
+}
 $expectedAcknowledgments = @{
     de = 'Ich stimme den Lizenzbedingungen zu und habe die Sicherheitshinweise verstanden.'
     en = 'I agree to the license terms and understand the security information.'
@@ -486,11 +528,21 @@ if ($licenseText -notmatch '^\s*Apache License\r?\n\s*Version 2\.0, January 2004
 & {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
+    $windowIcon = [Drawing.SystemIcons]::Error
+    $logoIcon = [Drawing.SystemIcons]::Application
+    $script:initialInstallerLanguage = 'de'
     $script:language = 'de'
+    $script:selectedLanguage = 'auto'
     $script:statusKey = 'StatusReady'
     $script:statusArguments = @()
     $script:installInProgress = $false
     $script:certificateState = [pscustomobject]@{ Kind = 'New' }
+    $script:uacPolicyState = [pscustomobject]@{
+        Uac = 'Disabled'
+        UacError = ''
+        BuiltInAdministratorApproval = 'Disabled'
+        BuiltInAdministratorApprovalError = ''
+    }
     $installDirectory = 'C:\Program Files\xucRun'
     $programDataDirectory = 'C:\ProgramData'
     $installerLogDirectory = 'C:\ProgramData\xucRun\InstallerLogs'
@@ -510,6 +562,22 @@ if ($licenseText -notmatch '^\s*Apache License\r?\n\s*Version 2\.0, January 2004
         $null = $form.Handle
         $null = $tabs.Handle
         $null = $licenseTab.Handle
+        Update-Language
+        if (-not $form.Icon -or -not $logo.Image -or $logo.Parent -ne $form) {
+            throw 'Core installer must display the xucRun application icon in its header.'
+        }
+        if ($languageCombo.SelectedIndex -ne 0 -or
+            $languageCombo.Items.Count -ne 3 -or
+            $script:selectedLanguage -ne 'auto') {
+            throw 'Core installer must select automatic application language by default.'
+        }
+        if (-not [bool]$uacDocumentationLink.Tag) {
+            throw 'Disabled UAC must show contextual documentation.'
+        }
+        if ($uacStatus.ForeColor.ToArgb() -ne
+            [Drawing.Color]::Firebrick.ToArgb()) {
+            throw 'Disabled UAC must show a colored warning.'
+        }
         foreach ($language in @('de', 'en')) {
             $script:language = $language
             Update-Language
@@ -525,9 +593,35 @@ if ($licenseText -notmatch '^\s*Apache License\r?\n\s*Version 2\.0, January 2004
             if ($licenseDetails.Text -cne $expectedLicense) {
                 throw "Core installer license text changed in $language."
             }
+            if ($builtInAdministratorApprovalStatus.Text -cne
+                $texts[$language].BuiltInAdministratorApprovalDisabled) {
+                throw "Built-in Administrator policy text is incorrect in $language."
+            }
+            if ($uacGroup.Bottom -gt $certificateGroup.Top) {
+                throw "UAC settings overlap certificate details in $language."
+            }
+        }
+        $script:uacPolicyState.Uac = 'Enabled'
+        $script:uacPolicyState.BuiltInAdministratorApproval = 'Unavailable'
+        $script:uacPolicyState.BuiltInAdministratorApprovalError =
+            'FilterAdministratorToken test error'
+        Update-Language
+        if ($uacStatus.Text -cne $texts[$script:language].UacEnabled -or
+            $builtInAdministratorApprovalStatus.Text -cne (
+                $texts[$script:language].BuiltInAdministratorApprovalUnavailable -f
+                    $script:uacPolicyState.BuiltInAdministratorApprovalError) -or
+            -not [bool]$uacDocumentationLink.Tag) {
+            throw 'UAC policy states and errors must be displayed independently.'
+        }
+        $script:uacPolicyState.BuiltInAdministratorApproval = 'Enabled'
+        $script:uacPolicyState.BuiltInAdministratorApprovalError = ''
+        Update-Language
+        if ([bool]$uacDocumentationLink.Tag) {
+            throw 'UAC documentation must be hidden when both policy states are enabled.'
         }
     }
     finally {
+        $logo.Image.Dispose()
         $form.Dispose()
     }
 }
@@ -864,7 +958,9 @@ foreach ($contract in @(
     'function Assert-TrayCompatibleWithCorePackage',
     'Assert-TrayCompatibleWithCorePackage `',
     '-ProductVersion $packageProductVersion `',
-    '-SignerSha256 $signerSha256'
+    '-SignerSha256 $signerSha256',
+    '$selectedLanguage = if ($Language) {',
+    "else {`r`n    'auto'`r`n}"
 )) {
     if (-not $machineSource.Contains($contract)) {
         throw "The manual installer Tray compatibility contract is missing: $contract"

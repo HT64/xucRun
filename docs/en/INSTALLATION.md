@@ -63,6 +63,11 @@ agree to the license terms and confirm that they understand the security informa
 The installer provides the license text, notices, and the README's status and security notices
 offline on separate tabs. A link opens the README.
 
+The interface also shows whether Windows UAC is enabled system-wide and whether Admin Approval
+Mode is enabled for the built-in `Administrator` account. If either setting is disabled or cannot
+be determined, an additional link opens the corresponding explanation in the security model. The
+installer does not change these Windows settings.
+
 For an existing installation, the interface shows its registered version and the time it was
 installed or last updated.
 

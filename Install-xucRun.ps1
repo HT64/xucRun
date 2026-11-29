@@ -36,9 +36,9 @@ parameter set.
 
 .PARAMETER Language
 Selects the installed program language. Allowed values are auto, de, and en.
-When omitted, German is selected for a German current UI culture and English
-otherwise. The literal auto value is written as selected. This parameter
-belongs only to the Install parameter set.
+When omitted, auto is selected so that each user follows their Windows display
+language. The selected value is written literally. This parameter belongs only
+to the Install parameter set.
 
 .PARAMETER AddToSystemPath
 Adds the xucRun installation directory to the system PATH during installation.
@@ -1107,11 +1107,8 @@ Assert-TrayCompatibleWithCorePackage `
 $selectedLanguage = if ($Language) {
     $Language
 }
-elseif ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'de') {
-    'de'
-}
 else {
-    'en'
+    'auto'
 }
 
 Initialize-BrokerDataDirectory

@@ -274,16 +274,18 @@ dies nicht bereits aus anderen Gründen geschehen ist. Weitere Details dazu find
 > privilegierte Malware oder ein kompromittiertes System kann es keinen vollständigen Schutz
 > bieten.
 >
-> Diese Einschränkung gilt zwar für nahezu jede Software, ist bei Werkzeugen zur Rechteerhöhung
-> jedoch besonders hervorzuheben.
-> Schon Schadsoftware mit den Rechten eines Standardkontos könnte versuchen, xucRun als
-> Sprungbrett zu höheren Rechten zu nutzen. Dazu könnte sie einen Start anstoßen, der zu einer
+> Dies gilt zwar für nahezu jede Software, muss bei Werkzeugen zur Rechteerhöhung jedoch aus einem
+> weiteren Grund beachtet werden: Schadsoftware mit eingeschränkten Rechten könnte versuchen, ein
+> solches Werkzeug als Sprungbrett zu höheren Rechten zu nutzen. Bei xucRun könnte sie dazu einen
+> Start anstoßen, der zu einer
 > noch gültigen Freigabe passt. Oder sie könnte einen vorgesehenen Aufruf manipulieren, wenn sie
 > Einfluss auf dessen Parameter hätte, beziehungsweise dessen Wirkung über veränderbare Skripte,
 > Konfigurationsdateien oder andere von der gestarteten Anwendung verwendete Daten beeinflussen.
-> Ob xucRun für den manipulierten Aufruf eine neue Freigabe verlangt, hängt davon ab, welchen
-> Umfang der Benutzer für die bestehende Freigabe gewählt hat.
-> Eine erforderliche Windows-UAC-Bestätigung bleibt davon unabhängig.
+> Ob xucRun bei einem manipulierten Aufruf auf Abweichungen von einer gespeicherten Freigabe
+> hinweist und eine neue Freigabe verlangt, hängt unter anderem davon ab, welchen Umfang der
+> Benutzer für die bestehende Freigabe gewählt hat.
+> Eine vor der Ausführung erforderliche Windows-UAC-Bestätigung bleibt davon unabhängig, belegt
+> für sich genommen jedoch nicht, dass der Aufruf unverändert ist.
 >
 > Wie jeder mit Systemrechten ausgeführte Dienst bildet auch der im Hintergrund laufende
 > xucRun-Broker eine lokale Angriffsfläche. Seine
@@ -294,11 +296,13 @@ dies nicht bereits aus anderen Gründen geschehen ist. Weitere Details dazu find
 > Setzen Sie xucRun nur auf vertrauenswürdigen, selbst verwalteten Systemen ohne erhöhten
 > Schutzbedarf ein. Verwenden Sie für xucRun-Aufrufe nur vertrauenswürdige Anwendungen, Skripte,
 > Verknüpfungen und Konfigurationsdateien. Schützen Sie diese vor unbefugten Änderungen. Wählen Sie
-> Umfang und Dauer wiederverwendbarer Freigaben passend zu Ihrem Anwendungsfall und dem gewünschten
-> Verhältnis zwischen Bedienkomfort und enger Begrenzung. Die Wahl des Zielkontos ergibt sich aus
-> der für den Start benötigten Benutzeridentität und den erforderlichen Rechten. Verwenden Sie im
-> Sinne des Prinzips der geringsten Rechte (Least Privilege) kein höher privilegiertes Konto, wenn
-> dessen zusätzliche Rechte für den vorgesehenen Start nicht benötigt werden.
+> Umfang und Dauer wiederverwendbarer Freigaben passend zu Ihrem Anwendungsfall: Längere und weiter
+> gefasste Freigaben können den Bedienkomfort erhöhen, während kürzere und enger gefasste Freigaben
+> die Möglichkeiten einer unerwünschten oder missbräuchlichen Wiederverwendung stärker begrenzen
+> und dafür häufiger eine erneute Freigabeentscheidung erfordern. Die Wahl des Zielkontos ergibt
+> sich aus der für den Start benötigten Benutzeridentität und den erforderlichen Rechten. Stellen
+> Sie sicher, dass Sie die Auswirkungen der gewählten Benutzeridentität und Rechte verstehen,
+> insbesondere bei der Wahl eines höher privilegierten Zielkontos.
 
 Das vollständige [Sicherheitsmodell](docs/de/SECURITY_MODEL.md) erläutert, wie xucRun Aufrufe
 prüft, Freigaben durchsetzt und Anmeldedaten schützt. Es beschreibt auch die Grenzen dieser
