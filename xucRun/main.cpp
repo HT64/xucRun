@@ -133,9 +133,9 @@
 //    approval and individual target-program approvals.
 //
 //
-// 7. /disable-broker and /enable-broker
-//    /disable-broker confirms, then disables and stops the broker for all users.
-//    /enable-broker requests UAC when needed, restores demand start, and starts
+// 7. /disable-service and /enable-service
+//    /disable-service confirms, then disables and stops the broker for all users.
+//    /enable-service requests UAC when needed, restores demand start, and starts
 //    the broker.
 //
 //
@@ -517,8 +517,8 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
 		processMode = L"language change helper";
 	else if (initialArgument.starts_with(L"/internal-broker-"))
 		processMode = L"internal broker test";
-	else if (initialArgument == L"/enable-broker" ||
-		initialArgument == L"/disable-broker")
+	else if (initialArgument == L"/enable-service" ||
+		initialArgument == L"/disable-service")
 		processMode = L"broker service control command";
 	else if (initialArgument == L"/help" || initialArgument == L"--help" ||
 		initialArgument == L"/?")
@@ -548,8 +548,8 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
 		processMode = L"TrustedInstaller launch";
 	writeModeStart(processMode);
 
-	if (initialArgument == L"/enable-broker" ||
-		initialArgument == L"/disable-broker")
+	if (initialArgument == L"/enable-service" ||
+		initialArgument == L"/disable-service")
 	{
 		if (argc != 2)
 		{
@@ -559,7 +559,7 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
 			LocalFree(argv);
 			return 1;
 		}
-		const int result = initialArgument == L"/enable-broker"
+		const int result = initialArgument == L"/enable-service"
 			? xucrun::broker_status::RunEnableBrokerServiceCommand()
 			: xucrun::broker_status::RunDisableBrokerServiceCommand();
 		LocalFree(argv);

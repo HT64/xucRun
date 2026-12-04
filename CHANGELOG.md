@@ -8,6 +8,66 @@ and publication processes are not listed.
 The `0.x.x.x` version designation is not a quality rating. It will be retained until more
 practical experience and feedback from other user environments are available.
 
+## [0.9.2.0] - 2026-12-04
+
+### Added
+
+- `xucrun /disable-service` disables and stops the broker service for all users after
+  confirmation. The command does not require administrator rights. xucRun cannot start
+  applications while the service is disabled.
+- In addition to 64-bit Windows PowerShell 5.1, the installer now supports stable 64-bit
+  PowerShell installations version 7 or later that are installed for all users. If several
+  PowerShell installations are available, it asks which one to use. If only one is available,
+  it uses it automatically.
+- The installer indicates whether Windows UAC is enabled system-wide and whether Admin Approval
+  Mode is enabled for the built-in `Administrator` account. If necessary, a link opens the
+  corresponding explanation in the security model. The installer does not change these Windows
+  settings.
+- **Automatic** can now be selected as the program language in the installer. This default follows
+  the Windows display language of each user.
+
+### Changed
+
+- The PowerShell installation used during installation is stored and used for later removal.
+  Before removing it or moving it to another location, rerun the installer and select another
+  PowerShell installation. If it has already been removed or moved, rerunning the installer
+  repairs the stored selection.
+- The `/enable-broker` parameter was replaced by `/enable-service`. The previous parameter is no
+  longer supported. The command now requests the required Windows UAC confirmation itself and no
+  longer needs to be called from an elevated console. The help lists `/disable-service` and
+  `/enable-service`.
+- For an existing installation, the installer additionally displays the PowerShell installation
+  used for the previous installation. The **Process and removal** tab explains how to change the
+  PowerShell installation.
+- Script-based installation, local package signing, and manual removal can also be performed with
+  PowerShell version 7 or later. The command examples in the installation guide no longer
+  specifically require Windows PowerShell 5.1.
+- The security guidance in the README, security model, and installer was refined. It now explains,
+  among other things, that the service can be disabled when it is not being used and how the scope
+  and duration of reusable approvals affect convenience and containment.
+
+### Fixed
+
+- Approvals with very long paths could previously be accepted even though they could not
+  subsequently be stored. xucRun now consistently rejects entries that would exceed the Windows
+  Credential Manager size limit before storing them. Existing approvals above this limit are
+  removed and must be granted again if required.
+
+### Security
+
+- Before using a PowerShell installation, the installer and installation scripts verify its path
+  protection, Microsoft signature, 64-bit architecture, and version. Merely copied, portable, and
+  preview versions are not offered, nor are installations set up for only one user account. This
+  generally also applies to PowerShell installed from the Microsoft Store.
+- Removal through Windows Settings starts the stored PowerShell installation by its full path
+  instead of searching for the program name.
+- The installer loads system libraries exclusively from the Windows system directory and not from
+  the folder from which it was started.
+- The installation scripts running with administrator rights now load PowerShell modules only
+  from the directories of the PowerShell installation being used and from system directories.
+- `xucRun.exe` is now built with the same additional compiler protection options as the other
+  program files.
+
 ## [0.9.1.10] - 2026-11-29
 
 This maintenance release only expands and clarifies security guidance that was already documented.
@@ -251,6 +311,7 @@ recommended; installers of earlier versions should no longer be used.
   The graphical installer checks this requirement and offers the official Microsoft download if
   necessary.
 
+[0.9.2.0]: https://github.com/HT64/xucRun/releases/tag/v0.9.2.0
 [0.9.1.10]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.10
 [0.9.1.9]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.9
 [0.9.1.8]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.8

@@ -96,8 +96,8 @@ permissions of its account.
 | `xucrun /admin-status` | show and manage data for all Windows users with elevation |
 | `xucrun /backup` | manage local backups |
 | `xucrun /audit` | run security diagnostics |
-| `xucrun /disable-broker` | disable and stop the broker for all users after confirmation |
-| `xucrun /enable-broker` | re-enable and start a disabled broker after Windows UAC |
+| `xucrun /disable-service` | disable and stop the broker for all users after confirmation |
+| `xucrun /enable-service` | re-enable and start a disabled broker after Windows UAC |
 | `xucrun /clear-all` | delete stored credentials, approvals, per-user identifiers shown in protected xucRun dialogs, and associated metadata |
 | `xucrun /help` | show complete help |
 
@@ -219,9 +219,9 @@ nothing is changed and the command ends with exit code 1.
 
 ## Troubleshooting
 
-`xucrun /help` displays the complete local command overview. `xucrun /disable-broker` asks for
+`xucrun /help` displays the complete local command overview. `xucrun /disable-service` asks for
 confirmation before disabling and stopping the broker service for all users. The command does not
-require administrator privileges. `xucrun /enable-broker` requests Windows UAC itself when needed,
+require administrator privileges. `xucrun /enable-service` requests Windows UAC itself when needed,
 restores demand start, and starts the service.
 
 <a id="runtime-information"></a>

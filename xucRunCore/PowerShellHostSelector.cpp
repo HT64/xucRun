@@ -504,8 +504,10 @@ namespace
 			: L"Select PowerShell";
 		dialog.pszContent = german
 			? L"Wählen Sie die PowerShell-Installation, mit der der Installer "
-			  L"ausgeführt werden soll."
-			: L"Select the PowerShell installation that will run the installer.";
+			  L"ausgeführt werden soll. Es werden nur systemweit installierte "
+			  L"PowerShell-Versionen angezeigt."
+			: L"Select the PowerShell installation that will run the installer. "
+			  L"Only system-wide PowerShell installations are shown.";
 		dialog.cRadioButtons = static_cast<UINT>(choices.size());
 		dialog.pRadioButtons = choices.data();
 		dialog.nDefaultRadioButton = choices.front().nButtonID;

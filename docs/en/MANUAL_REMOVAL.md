@@ -168,7 +168,7 @@ if ($LASTEXITCODE -ne 0) {
 Confirm the deletion when prompted. The command deletes credentials, approvals, authenticity
 markers, and credential metadata for all Windows users and stops the broker.
 
-If the broker is disabled, run `xucRun.exe /enable-broker` first and then repeat `/clear-all`. If
+If the broker is disabled, run `xucRun.exe /enable-service` first and then repeat `/clear-all`. If
 the binaries or service are missing, do not substitute direct Credential Manager manipulation.
 Reinstall the same trusted xucRun version, then use `/clear-all` or the normal uninstaller. Without
 a successful broker purge, remaining LocalSystem Credential Manager targets cannot be ruled out.

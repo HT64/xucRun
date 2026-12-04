@@ -162,7 +162,7 @@ namespace xucrun::broker_status
 			executeInfo.hwnd = ui::GetDialogOwnerWindow();
 			executeInfo.lpVerb = L"runas";
 			executeInfo.lpFile = executablePath.c_str();
-			executeInfo.lpParameters = L"/enable-broker";
+			executeInfo.lpParameters = L"/enable-service";
 			executeInfo.nShow = SW_SHOWNORMAL;
 			if (!ShellExecuteExW(&executeInfo))
 			{

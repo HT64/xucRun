@@ -531,11 +531,11 @@ gelten die oben beschriebenen Detailregeln.
 
 ### Brokerdienst außerhalb der Nutzung deaktivieren
 
-Wenn Sie xucRun nur zeitweise benötigen, deaktiviert und beendet `xucrun /disable-broker` den
+Wenn Sie xucRun nur zeitweise benötigen, deaktiviert und beendet `xucrun /disable-service` den
 Brokerdienst nach Bestätigung für alle Benutzer. Der Befehl erfordert keine Administratorrechte.
 Solange der Dienst deaktiviert ist, kann xucRun keine Anwendungen starten.
 
-`xucrun /enable-broker` fordert bei Bedarf selbst Windows-UAC an, stellt den bedarfsgesteuerten
+`xucrun /enable-service` fordert bei Bedarf selbst Windows-UAC an, stellt den bedarfsgesteuerten
 Start wieder her und startet den Dienst. Bei Verwendung eines Standardkontos verlangt Windows
 dabei die Anmeldedaten eines Administratorkontos.
 

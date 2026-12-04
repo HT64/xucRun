@@ -174,7 +174,7 @@ Bestätigen Sie die Löschung. Der Befehl löscht Anmeldeinformationen, Freigabe
 Authentizitätsmarker und Metadaten zu Anmeldeinformationen für alle Windows-Benutzer und stoppt den
 Broker.
 
-Ist der Broker deaktiviert, führen Sie zuerst `xucRun.exe /enable-broker` aus und wiederholen
+Ist der Broker deaktiviert, führen Sie zuerst `xucRun.exe /enable-service` aus und wiederholen
 anschließend `/clear-all`. Fehlen Programmdateien oder Dienst, ersetzen Sie diesen Schritt nicht
 durch direkte Eingriffe in die Anmeldeinformationsverwaltung. Installieren Sie dieselbe
 vertrauenswürdige xucRun-Version erneut und verwenden Sie danach `/clear-all` oder die normale
