@@ -54,6 +54,7 @@ treats that encoding as binary.
 | `docs/de/images/installer.png` | Documentation image | German documentation screenshot showing installer. |
 | `docs/de/images/installer-process-and-uninstallation.png` | Documentation image | German documentation screenshot showing installer process and uninstallation. |
 | `docs/de/images/overview.svg` | Documentation image | German overview graphic showing a program launched under the target account within the signed-in standard user's Windows session. |
+| `docs/de/images/powershell-selection.png` | Documentation image | German documentation screenshot showing the PowerShell selection when multiple installations are available. |
 | `docs/de/images/program-hash-change-approval.png` | Documentation image | German documentation screenshot showing program hash change approval. |
 | `docs/de/images/repair-installation.png` | Documentation image | German documentation screenshot showing repair of the same Core version with a compatible Tray installation. |
 | `docs/de/images/reset-approvals.png` | Documentation image | German documentation screenshot showing reset approvals. |
@@ -92,6 +93,7 @@ treats that encoding as binary.
 | `docs/en/images/installer.png` | Documentation image | English documentation screenshot showing installer. |
 | `docs/en/images/installer-process-and-uninstallation.png` | Documentation image | English documentation screenshot showing installer process and uninstallation. |
 | `docs/en/images/overview.svg` | Documentation image | English overview graphic showing a program launched under the target account within the signed-in standard user's Windows session. |
+| `docs/en/images/powershell-selection.png` | Documentation image | English documentation screenshot showing the PowerShell selection when multiple installations are available. |
 | `docs/en/images/program-hash-change-approval.png` | Documentation image | English documentation screenshot showing program hash change approval. |
 | `docs/en/images/repair-installation.png` | Documentation image | English documentation screenshot showing repair of the same Core version with a compatible Tray installation. |
 | `docs/en/images/reset-approvals.png` | Documentation image | English documentation screenshot showing reset approvals. |
@@ -304,6 +306,8 @@ treats that encoding as binary.
 | `xucRunCore/DocumentationNameMapping.h` | C++ header | Defines optional display-only account and computer name mappings for documentation screenshots. |
 | `xucRunCore/FileIdentity.cpp` | C++ source | Determines final file paths and SHA-256 hashes through open handles. |
 | `xucRunCore/FileIdentity.h` | C++ header | Declares handle-based resolution and hashing for file identities. |
+| `xucRunCore/PowerShellHostSelector.cpp` | C++ source | Discovers trusted PowerShell installations, presents the native selection, and starts installer scripts. |
+| `xucRunCore/PowerShellHostSelector.h` | C++ header | Declares native PowerShell selection and installer-script startup. |
 | `xucRunCore/SecureDesktopHost.cpp` | C++ source | Hosts sensitive UI on a private desktop isolated from lower-integrity processes. |
 | `xucRunCore/SecureDesktopHost.h` | C++ header | Runs a helper on an isolated high-integrity desktop and restores the user desktop. |
 | `xucRunCore/SensitiveString.cpp` | C++ source | Implements protected memory management for passwords and other secrets. |

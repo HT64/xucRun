@@ -66,10 +66,12 @@ registers the installation directory in the system PATH.
 Verifies the installed product, asks for confirmation, and uninstalls xucRun.
 
 .NOTES
-Requires Windows PowerShell 5.1, elevation, Windows service and registry
+Requires 64-bit Windows PowerShell 5.1 or a stable 64-bit PowerShell
+installation from version 7 onward that is available to all users, elevation, Windows service and registry
 facilities, and a complete package whose required files are validly signed by
-the same trusted certificate. The uninstall entry uses the absolute path to
-Windows PowerShell in the system directory. Installation changes Program Files, HKLM,
+the same trusted certificate. A PowerShell package installed from the
+Microsoft Store for a single account is rejected. The uninstall entry uses the PowerShell host
+selected during installation. Installation changes Program Files, HKLM,
 machine PATH when requested, service configuration, and a temporary
 ProgramData staging directory named xucRun-Installer-<32 hexadecimal
 characters>. That directory is resolved through the Windows known folder, is
@@ -111,8 +113,17 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# An elevated run must not auto-load modules from per-user or inherited paths.
+# Only .NET calls are used here because no cmdlet may be resolved before this.
+$env:PSModulePath = @(
+    [IO.Path]::Combine($PSHOME, 'Modules')
+    [IO.Path]::Combine(
+        [Environment]::GetFolderPath([Environment+SpecialFolder]::System),
+        'WindowsPowerShell\v1.0\Modules')
+) -join [IO.Path]::PathSeparator
 $serviceName = 'xucRunBroker'
-$installationContractVersion = 4
+# Contract 6 includes selected-PowerShell metadata introduced for 0.9.1.11.
+$installationContractVersion = 6
 $serviceDisplayName = 'xucRun Privileged Broker'
 $programFilesDirectory = [Environment]::GetFolderPath(
     [Environment+SpecialFolder]::ProgramFiles)
@@ -150,11 +161,204 @@ $serviceSecurityDescriptor =
 $restrictedServiceSecurityDescriptor =
     'D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)'
 
-function Assert-WindowsPowerShell {
-    if ($PSVersionTable.PSEdition -ne 'Desktop' -or
-        $PSVersionTable.PSVersion.Major -ne 5) {
-        throw 'Run this installer with Windows PowerShell 5.1 (powershell.exe).'
+function Assert-SupportedPowerShell {
+    $isWindowsPowerShell =
+        $PSVersionTable.PSEdition -eq 'Desktop' -and
+        $PSVersionTable.PSVersion.Major -eq 5 -and
+        $PSVersionTable.PSVersion.Minor -eq 1
+    $isRegisteredPowerShell =
+        $PSVersionTable.PSEdition -eq 'Core' -and
+        $PSVersionTable.PSVersion.Major -ge 7 -and
+        [string]::IsNullOrWhiteSpace(
+            [string]$PSVersionTable.PSVersion.PreReleaseLabel)
+    if (-not [Environment]::Is64BitProcess -or
+        (-not $isWindowsPowerShell -and -not $isRegisteredPowerShell)) {
+        throw 'Run this installer with 64-bit Windows PowerShell 5.1 or a stable 64-bit PowerShell installation from version 7 onward that is available to all users.'
     }
+    if ($isRegisteredPowerShell) {
+        Assert-RequiredPowerShellCapabilities
+    }
+    $hostPath = (Get-Process -Id $PID).Path
+    if ($isWindowsPowerShell) {
+        $expectedPath =
+        Join-Path ([Environment]::SystemDirectory) `
+            'WindowsPowerShell\v1.0\powershell.exe'
+        if (-not [string]::Equals(
+            [IO.Path]::GetFullPath($hostPath), [IO.Path]::GetFullPath($expectedPath),
+            [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Use the supported Windows PowerShell host: $expectedPath"
+        }
+    }
+    else {
+        $registeredPaths = @(Get-RegisteredPowerShellHostPaths)
+        if (-not ($registeredPaths | Where-Object {
+            [string]::Equals(
+                [IO.Path]::GetFullPath($_), [IO.Path]::GetFullPath($hostPath),
+                [StringComparison]::OrdinalIgnoreCase)
+        })) {
+            throw "The PowerShell executable does not belong to a supported installation available to all users: $hostPath"
+        }
+    }
+    Assert-NotReparsePoint -Path $hostPath
+    Assert-ProtectedPowerShellHostPath -Path $hostPath
+    $signature = Get-AuthenticodeSignature -LiteralPath $hostPath
+    if ($signature.Status -ne [Management.Automation.SignatureStatus]::Valid -or
+        -not $signature.SignerCertificate -or
+        $signature.SignerCertificate.Subject -notmatch
+            '(^|,\s*)O=Microsoft Corporation(,|$)') {
+        throw "The PowerShell host does not have a valid Microsoft signature: $hostPath"
+    }
+}
+
+function Assert-RequiredPowerShellCapabilities {
+    $requiredCommands = @(
+        'Export-Certificate'
+        'Get-Acl'
+        'Get-AuthenticodeSignature'
+        'Get-CimInstance'
+        'Get-ScheduledTask'
+        'Import-Certificate'
+        'New-ScheduledTaskAction'
+        'New-ScheduledTaskPrincipal'
+        'New-ScheduledTaskSettingsSet'
+        'New-ScheduledTaskTrigger'
+        'New-SelfSignedCertificate'
+        'Register-ScheduledTask'
+        'Set-Acl'
+        'Set-AuthenticodeSignature'
+        'Unregister-ScheduledTask'
+    )
+    $missingCommands = @($requiredCommands | Where-Object {
+        -not (Get-Command $_ -ErrorAction SilentlyContinue)
+    })
+    if ($missingCommands.Count -ne 0) {
+        throw "The PowerShell host lacks required commands: $($missingCommands -join ', ')"
+    }
+}
+
+function Assert-ProtectedPowerShellHostPath {
+    param([Parameter(Mandatory)][string]$Path)
+
+    # A validly signed executable still loads libraries from its own directory.
+    # No account other than SYSTEM, administrators, or TrustedInstaller may
+    # therefore be able to change, replace, or rename any part of the path.
+    $sidType = [Security.Principal.SecurityIdentifier]
+    $trustedSids = @(
+        'S-1-5-18'
+        'S-1-5-32-544'
+        [Security.Principal.NTAccount]::new('NT SERVICE', 'TrustedInstaller').
+            Translate($sidType).Value
+    )
+    $rights = [Security.AccessControl.FileSystemRights]
+    $changeRights = $rights::WriteData -bor $rights::AppendData -bor
+        $rights::WriteExtendedAttributes -bor $rights::WriteAttributes -bor
+        $rights::Delete -bor $rights::ChangePermissions -bor $rights::TakeOwnership
+    $directoryRights = $changeRights -bor $rights::DeleteSubdirectoriesAndFiles
+    $ancestorRights = $rights::DeleteSubdirectoriesAndFiles -bor $rights::Delete -bor
+        $rights::ChangePermissions -bor $rights::TakeOwnership
+    # GENERIC_ALL and GENERIC_WRITE are not mapped to specific rights in an entry.
+    $genericChangeRights = 0x10000000 -bor 0x40000000
+
+    $fullPath = [IO.Path]::GetFullPath($Path)
+    $hostDirectory = [IO.Path]::GetDirectoryName($fullPath)
+    $current = $fullPath
+    while ($current) {
+        $item = Get-Item -LiteralPath $current -Force
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "PowerShell path contains a reparse point: $current"
+        }
+        $acl = Get-Acl -LiteralPath $current
+        if ($acl.GetOwner($sidType).Value -notin $trustedSids) {
+            throw "PowerShell path has an untrusted owner: $current"
+        }
+        $forbiddenRights = if ($current -eq $fullPath) {
+            $changeRights
+        }
+        elseif ($current -eq $hostDirectory) {
+            $directoryRights
+        }
+        else {
+            $ancestorRights
+        }
+        foreach ($rule in $acl.GetAccessRules($true, $true, $sidType)) {
+            if ($rule.AccessControlType -ne
+                    [Security.AccessControl.AccessControlType]::Allow -or
+                ($rule.PropagationFlags -band
+                    [Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0 -or
+                $rule.IdentityReference.Value -in $trustedSids) {
+                continue
+            }
+            if (([int]$rule.FileSystemRights -band
+                    ([int]$forbiddenRights -bor $genericChangeRights)) -ne 0) {
+                throw "PowerShell path can be changed by an unprivileged account: $current"
+            }
+        }
+        $parent = [IO.Path]::GetDirectoryName($current)
+        if ([string]::IsNullOrEmpty($parent) -or $parent -eq $current) {
+            break
+        }
+        $current = $parent
+    }
+}
+
+function Get-RegisteredPowerShellHostPaths {
+    $paths = [Collections.Generic.List[string]]::new()
+    $localMachine = [Microsoft.Win32.RegistryKey]::OpenBaseKey(
+        [Microsoft.Win32.RegistryHive]::LocalMachine,
+        [Microsoft.Win32.RegistryView]::Registry64)
+    try {
+        $installedVersions = $localMachine.OpenSubKey(
+            'SOFTWARE\Microsoft\PowerShellCore\InstalledVersions')
+        if ($installedVersions) {
+            try {
+                foreach ($subKeyName in $installedVersions.GetSubKeyNames()) {
+                    $installedVersion = $installedVersions.OpenSubKey($subKeyName)
+                    if (-not $installedVersion) {
+                        continue
+                    }
+                    try {
+                        $location =
+                            [string]$installedVersion.GetValue('InstallLocation', '')
+                    }
+                    finally {
+                        $installedVersion.Dispose()
+                    }
+                    if (-not [string]::IsNullOrWhiteSpace($location)) {
+                        $paths.Add((Join-Path $location 'pwsh.exe'))
+                    }
+                }
+            }
+            finally {
+                $installedVersions.Dispose()
+            }
+        }
+    }
+    finally {
+        $localMachine.Dispose()
+    }
+
+    if ((Get-Command Get-AppxPackage -ErrorAction SilentlyContinue) -and
+        (Get-Command Get-AppxProvisionedPackage -ErrorAction SilentlyContinue)) {
+        $packages = @(foreach ($packageName in @(
+            'Microsoft.PowerShell', 'Microsoft.PowerShell-LTS')) {
+            Get-AppxPackage -AllUsers -Name $packageName
+        })
+        if ($packages.Count -ne 0) {
+            # A Store package installed for one account is registered but not provisioned.
+            $provisionedFamilies = @(
+                Get-AppxProvisionedPackage -Online | ForEach-Object {
+                    $nameParts = ([string]$_.PackageName).Split('_')
+                    "$($nameParts[0])_$($nameParts[-1])"
+                })
+            foreach ($package in $packages) {
+                if ($provisionedFamilies -contains $package.PackageFamilyName -and
+                    -not [string]::IsNullOrWhiteSpace($package.InstallLocation)) {
+                    $paths.Add((Join-Path $package.InstallLocation 'pwsh.exe'))
+                }
+            }
+        }
+    }
+    return @($paths | Select-Object -Unique)
 }
 
 function Assert-Administrator {
@@ -162,7 +366,7 @@ function Assert-Administrator {
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
     if (-not $principal.IsInRole(
         [Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        throw 'Run Windows PowerShell as administrator before starting this installer.'
+        throw 'Run PowerShell as administrator before starting this installer.'
     }
 }
 
@@ -377,8 +581,7 @@ function Initialize-InstallerLogDirectory {
             New-ProtectedDirectory -Path $directory
             continue
         }
-        $owner = [IO.Directory]::GetAccessControl($directory,
-            [Security.AccessControl.AccessControlSections]::Owner).GetOwner($sidType)
+        $owner = (Get-Acl -LiteralPath $directory).GetOwner($sidType)
         if (-not (Test-Path -LiteralPath $directory -PathType Container) -or
             $owner.Value -notin @('S-1-5-18', 'S-1-5-32-544')) {
             throw "Log directory is not owned by administrators or SYSTEM: $directory"
@@ -409,8 +612,7 @@ function Initialize-BrokerDataDirectory {
         if (($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
             throw "The xucRun data directory contains a reparse point: $($directory.FullName)"
         }
-        $owner = [IO.Directory]::GetAccessControl($directory.FullName,
-            [Security.AccessControl.AccessControlSections]::Owner).GetOwner($sidType)
+        $owner = (Get-Acl -LiteralPath $directory.FullName).GetOwner($sidType)
         if ($owner.Value -notin @('S-1-5-18', 'S-1-5-32-544')) {
             throw ('The xucRun data directory was not created by administrators or ' +
                 "SYSTEM: $($directory.FullName). Inspect and remove it from an " +
@@ -694,8 +896,7 @@ function Assert-ProtectedDirectory {
     }
     $trustedSids = @('S-1-5-18', 'S-1-5-32-544')
     $sidType = [Security.Principal.SecurityIdentifier]
-    $acl = [IO.Directory]::GetAccessControl($Path,
-        [Security.AccessControl.AccessControlSections]'Owner, Access')
+    $acl = Get-Acl -LiteralPath $Path
     $rules = @($acl.GetAccessRules($true, $true, $sidType))
     $unexpectedRules = @($rules | Where-Object {
         $_.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or
@@ -717,23 +918,79 @@ function New-ProtectedDirectory {
     if (Test-Path -LiteralPath $Path) {
         throw "Staging path already exists: $Path"
     }
-    $inheritance = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
-    $propagation = [Security.AccessControl.PropagationFlags]::None
-    $allow = [Security.AccessControl.AccessControlType]::Allow
-    $systemSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
-    $administratorsSid =
-        [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
-    $acl = [Security.AccessControl.DirectorySecurity]::new()
-    $acl.SetAccessRuleProtection($true, $false)
-    $acl.SetOwner($administratorsSid)
-    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-        $systemSid, 'FullControl', $inheritance, $propagation, $allow))
-    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
-        $administratorsSid, 'FullControl', $inheritance, $propagation, $allow))
-    # The descriptor must be part of the creation call. A directory that is
-    # restricted only afterwards briefly inherits the ProgramData rights that
-    # let any account add entries it continues to own.
-    [void][IO.Directory]::CreateDirectory($Path, $acl)
+    if ($PSVersionTable.PSEdition -ne 'Desktop' -and
+        -not ('XucRun.SecureDirectory' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
+namespace XucRun
+{
+    public static class SecureDirectory
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SecurityAttributes
+        {
+            public int Length;
+            public IntPtr SecurityDescriptor;
+            public int InheritHandle;
+        }
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(
+            string descriptor, uint revision, out IntPtr securityDescriptor, IntPtr size);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CreateDirectory(
+            string path, ref SecurityAttributes securityAttributes);
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr LocalFree(IntPtr memory);
+
+        public static void Create(string path)
+        {
+            const string descriptor =
+                "O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
+            IntPtr securityDescriptor;
+            if (!ConvertStringSecurityDescriptorToSecurityDescriptor(
+                descriptor, 1, out securityDescriptor, IntPtr.Zero))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+            try
+            {
+                var attributes = new SecurityAttributes
+                {
+                    Length = Marshal.SizeOf(typeof(SecurityAttributes)),
+                    SecurityDescriptor = securityDescriptor,
+                    InheritHandle = 0
+                };
+                if (!CreateDirectory(path, ref attributes))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+            finally
+            {
+                LocalFree(securityDescriptor);
+            }
+        }
+    }
+}
+'@
+    }
+    # The descriptor is part of the creation call so the directory is never
+    # briefly writable through inherited ProgramData permissions.
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        # .NET Framework takes the descriptor in the creation call. Compiling the
+        # native helper instead would pass through the caller's temporary directory.
+        $directorySecurity = [Security.AccessControl.DirectorySecurity]::new()
+        $directorySecurity.SetSecurityDescriptorSddlForm(
+            'O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)')
+        [void][IO.Directory]::CreateDirectory($Path, $directorySecurity)
+    }
+    else {
+        [XucRun.SecureDirectory]::Create($Path)
+    }
     Assert-ProtectedDirectory -Path $Path
 }
 
@@ -891,7 +1148,7 @@ function Remove-PathCompletely {
     }
 }
 
-function Assert-NoDistributionInstallation {
+function Assert-NoUnregisteredTrayInstallation {
     $trayPath = Join-Path $installDirectory 'xucRunTray.exe'
     if (Test-Path -LiteralPath $trayPath -PathType Leaf) {
         $trayUninstallPath =
@@ -908,10 +1165,12 @@ function Assert-NoDistributionInstallation {
                 'Uninstall xucRun Tray first and then start the xucRun uninstall again.'
         }
         if ($german) {
-            throw 'xucRun wurde als Teil einer Distribution installiert. ' +
-                'Verwenden Sie zu ihrer Deinstallation den Installer der Distribution.'
+            throw 'xucRun Tray wurde ohne eigenen Deinstallationseintrag gefunden. ' +
+                'Entfernen Sie xucRun Tray zuerst mit dem Installer, mit dem es eingerichtet ' +
+                'wurde, oder gemäß der Anleitung zur manuellen Entfernung.'
         }
-        throw 'A full xucRun Distribution installation is present. Use its installer instead.'
+        throw 'xucRun Tray was found without its own uninstall entry. Remove xucRun Tray ' +
+            'first with the installer that set it up, or follow the manual removal guide.'
     }
 }
 
@@ -929,7 +1188,8 @@ function Assert-TrayCompatibleWithCorePackage {
     $trayUninstallPath =
         'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\xucRun Tray'
     if (-not (Test-Path -LiteralPath $trayUninstallPath)) {
-        throw 'A full xucRun Distribution installation is present. Use its installer instead.'
+        throw 'xucRun Tray was found without its own uninstall entry. Remove xucRun Tray ' +
+            'first with the installer that set it up, or follow the manual removal guide.'
     }
     $registeredTrayVersion = [string](
         Get-Item -LiteralPath $trayUninstallPath).GetValue('DisplayVersion', '')
@@ -959,7 +1219,7 @@ function Assert-TrayCompatibleWithCorePackage {
 }
 
 function Uninstall-xucRun {
-    Assert-NoDistributionInstallation
+    Assert-NoUnregisteredTrayInstallation
     if (-not (Test-Path -LiteralPath $installedBroker -PathType Leaf)) {
         throw "The installed broker is missing: $installedBroker"
     }
@@ -1058,7 +1318,7 @@ function Uninstall-xucRun {
 
 if ($Uninstall) {
     try {
-        Assert-WindowsPowerShell
+        Assert-SupportedPowerShell
         Assert-Administrator
         Assert-NotReparsePoint -Path $installDirectory
         Assert-NotReparsePoint -Path $legalDirectory
@@ -1086,7 +1346,7 @@ if ($Uninstall) {
     return
 }
 
-Assert-WindowsPowerShell
+Assert-SupportedPowerShell
 Assert-Administrator
 Assert-NotReparsePoint -Path $installDirectory
 
@@ -1250,11 +1510,22 @@ try {
         -PropertyType String -Value $installDirectory -Force | Out-Null
     New-ItemProperty -Path $uninstallRegistryPath -Name DisplayIcon `
         -PropertyType String -Value $installedClient -Force | Out-Null
-    $uninstallPowerShell = Join-Path ([Environment]::SystemDirectory) `
-        'WindowsPowerShell\v1.0\powershell.exe'
+    # Versions before 0.9.1.11 did not persist the selected PowerShell.
+    $selectedPowerShell = (Get-Process -Id $PID).Path
+    New-ItemProperty -Path $uninstallRegistryPath -Name PowerShellHostPath `
+        -PropertyType String -Value $selectedPowerShell -Force | Out-Null
+    $powerShellDisplayName = if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        'Windows PowerShell 5.1'
+    }
+    else {
+        "PowerShell $($PSVersionTable.PSVersion)"
+    }
+    New-ItemProperty -Path $uninstallRegistryPath `
+        -Name PowerShellHostDisplayName -PropertyType String `
+        -Value $powerShellDisplayName -Force | Out-Null
     New-ItemProperty -Path $uninstallRegistryPath -Name UninstallString `
         -PropertyType String -Value (
-            '"' + $uninstallPowerShell + '" -NoProfile -WindowStyle Hidden ' +
+            '"' + $selectedPowerShell + '" -NoProfile -WindowStyle Hidden ' +
             '-ExecutionPolicy Bypass -File "' +
             $installedInstaller + '" -Uninstall') -Force | Out-Null
     New-ItemProperty -Path $uninstallRegistryPath -Name NoModify `

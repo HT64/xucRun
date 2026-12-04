@@ -427,8 +427,8 @@ not receive the password in this workflow either.
 
 The broker is configured as a demand-start Windows service and is not started for status queries
 alone. After actual use, it remains active until it is explicitly stopped, Windows shuts down, or
-the service fails. While idle, it keeps no stored passwords in clear text. The broker can be
-explicitly stopped or disabled; re-enabling it requires Windows UAC.
+the service fails. While idle, it keeps no stored passwords in clear text. After confirmation, the
+broker can be disabled and stopped for all users. Re-enabling it requires Windows UAC.
 
 Taken together, these measures reduce the attack surface, make manipulation of the service more
 difficult, and limit the consequences of a compromised normal user process. They cannot

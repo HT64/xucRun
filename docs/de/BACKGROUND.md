@@ -37,17 +37,25 @@ differenzierte
 [Freigabedialog mit wählbarer Dauer und wählbarem Umfang](SECURITY_MODEL.md#freigabedialog-dauer-und-umfang).
 
 Weil xucRun gespeicherte Anmeldedaten verarbeitet und einen privilegierten Dienst verwendet,
-gehörte zur Aufbereitung auch eine nachvollziehbare Darstellung der Sicherheitsziele,
-Schutzmaßnahmen und verbleibenden Grenzen.
+sind seine sicherheitsrelevanten Eigenschaften und Grenzen bewusst ausführlich dokumentiert. Diese
+Ausführlichkeit ist nicht als Aussage zu verstehen, xucRun sei weniger sicher als weniger
+ausführlich dokumentierte Werkzeuge. Zugleich ist sie keine Zusage, dass alle Risiken erkannt oder
+ausgeschlossen wurden.
 
 KI-gestützte Entwicklungswerkzeuge machten es mir als Einzelentwickler erst möglich, xucRun über
 meinen eigenen Anwendungsfall hinaus so weit auszuarbeiten, dass ich es für andere Anwender
-veröffentlichen konnte. Dank KI-Unterstützung hat xucRun aus meiner Sicht inzwischen einen hohen
-Stand bei Bedienbarkeit, Sicherheit und Dokumentation erreicht, auch im Vergleich mit ähnlichen
-Open-Source-Projekten.
+veröffentlichen konnte. Alle Anforderungen und Konzepte einschließlich ihrer detaillierten
+Ausgestaltung wurden von mir erarbeitet, vorgegeben und überprüft. Dies gilt für die konkrete
+Funktionalität und ihre Ausrichtung auf die vorgesehenen Anwendungsfälle, die Softwarearchitektur
+einschließlich der Komponentenaufteilung, Schnittstellen und Windows-Systemintegration, die
+Programmaufrufe, Parameter, Benutzerführung und Dialoggestaltung, die Sicherheitsanforderungen,
+Schutzmaßnahmen und zugrunde liegenden Abwägungen, die Testanforderungen und die Durchführung
+automatisierter und manueller Tests sowie den Aufbau und Inhalt der Dokumentation. Insgesamt hat
+xucRun durch die KI-Unterstützung deutlich an Qualität gewonnen und aus meiner Sicht ein hohes
+Niveau bei Bedienbarkeit, Sicherheit, Dokumentation und Nachvollziehbarkeit erreicht.
 
-xucRun ist zwar kein Werkzeug, auf das die Welt gewartet hat, deckt aber mit dieser Kombination
-von Funktionen einige sehr spezifische Anwendungsfälle ab.
+xucRun ist zwar kein Werkzeug, auf das die Welt gewartet hat, deckt aber durch die Kombination
+seiner Funktionen einige sehr spezifische Anwendungsfälle ab.
 
 Ich entwickle xucRun ohne kommerzielle Absicht als öffentliches Open-Source-Projekt und würde
 mich freuen, wenn es auch für andere Privatanwender so nützlich ist wie für mich.

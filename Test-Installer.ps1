@@ -338,7 +338,7 @@ function Assert-InstalledState {
         [string]$uninstallKey.GetValue('DisplayVersion', '') -eq '0.9.1.11') `
         'The uninstall DisplayVersion is not 0.9.1.11.'
     Assert-Condition (
-        [int]$uninstallKey.GetValue('InstallationContractVersion', 0) -eq 4) `
+        [int]$uninstallKey.GetValue('InstallationContractVersion', 0) -eq 6) `
         'The installation contract version is missing or invalid.'
     Assert-Condition (
         [string]$uninstallKey.GetValue('InstallDate', '') -match '^\d{8}$') `
@@ -357,10 +357,18 @@ function Assert-InstalledState {
     $systemPowerShell = Join-Path ([Environment]::SystemDirectory) `
         'WindowsPowerShell\v1.0\powershell.exe'
     $expectedUninstallCommand = ('"{0}" -NoProfile -WindowStyle Hidden ' +
-        '-ExecutionPolicy Bypass -File "{1}" -Uninstall') -f $systemPowerShell, $installedInstaller
+        '-ExecutionPolicy Bypass -File "{1}" -Uninstall') -f `
+        $systemPowerShell, $installedInstaller
+    Assert-Condition (
+        [string]$uninstallKey.GetValue('PowerShellHostPath', '') -eq $systemPowerShell) `
+        'The uninstall entry does not record its PowerShell host path.'
+    Assert-Condition (
+        [string]$uninstallKey.GetValue(
+            'PowerShellHostDisplayName', '') -eq 'Windows PowerShell 5.1') `
+        'The uninstall entry does not record its PowerShell host display name.'
     Assert-Condition (
         [string]$uninstallKey.GetValue('UninstallString', '') -eq $expectedUninstallCommand) `
-        'The uninstall entry does not launch the installed script with the system PowerShell path.'
+        'The uninstall entry does not launch the selected PowerShell host.'
     Assert-Condition (Test-SystemPathEntry) `
         'The installation directory is not registered exactly once in the system PATH.'
     Assert-Condition (Test-SystemPathValueKind) `

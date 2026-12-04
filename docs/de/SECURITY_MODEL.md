@@ -108,8 +108,8 @@ Rechteerhöhung, zentrale Rechteverwaltung oder Systeme mit erhöhtem Schutzbeda
 > das Auslesen oder den Missbrauch durch ausreichend privilegierte Malware oder ein
 > kompromittiertes System kann es keinen vollständigen Schutz bieten.
 >
-> Dies gilt zwar für nahezu jede Software, muss bei Werkzeugen zur Rechteerhöhung jedoch aus einem
-> weiteren Grund beachtet werden: Schadsoftware mit eingeschränkten Rechten könnte versuchen, ein
+> Dies gilt zwar für nahezu jede Software, ist bei Werkzeugen zur Rechteerhöhung jedoch aus einem
+> weiteren Grund zu beachten: Schadsoftware mit eingeschränkten Rechten könnte versuchen, ein
 > solches Werkzeug als Sprungbrett zu höheren Rechten zu nutzen. Bei xucRun könnte sie einen Start
 > mit bereits hinterlegten Anmeldedaten anstoßen, der zu einer noch
 > gültigen Freigabe passt. Oder sie könnte einen vorgesehenen Aufruf manipulieren, wenn sie
@@ -461,8 +461,8 @@ normale xucRun-Client erhält das Kennwort auch in diesem Ablauf nicht.
 Der Broker ist als bedarfsgestarteter Windows-Dienst konfiguriert und wird nicht allein für
 Statusabfragen gestartet. Nach einer tatsächlichen Verwendung bleibt er bis zu einem
 ausdrücklichen Stopp, dem Herunterfahren von Windows oder einem Dienstfehler aktiv. Im Leerlauf
-hält er keine gespeicherten Kennwörter im Klartext. Der Broker kann ausdrücklich gestoppt oder
-deaktiviert werden; seine erneute Aktivierung erfordert Windows-UAC.
+hält er keine gespeicherten Kennwörter im Klartext. Der Broker kann nach Bestätigung für alle
+Benutzer deaktiviert und beendet werden. Seine erneute Aktivierung erfordert Windows-UAC.
 
 Zusammengenommen verkleinern diese Maßnahmen die Angriffsfläche, erschweren die Manipulation des
 Dienstes und begrenzen die Auswirkungen eines kompromittierten normalen Benutzerprozesses. Sie

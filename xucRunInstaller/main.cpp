@@ -2,6 +2,7 @@
 // Approach: Implements the behavior with focused helpers built on shared xucRun interfaces and Windows APIs.
 #include <Windows.h>
 #include <ShlObj.h>
+#include <shellapi.h>
 #include <sddl.h>
 
 #include <filesystem>
@@ -11,6 +12,7 @@
 #include <system_error>
 #include <vector>
 
+#include "PowerShellHostSelector.h"
 #include "resource.h"
 
 namespace
@@ -112,56 +114,48 @@ namespace
             throw std::runtime_error("An embedded installer file could not be extracted.");
     }
 
-    std::wstring Quote(const std::wstring& value)
-    {
-        return L"\"" + value + L"\"";
-    }
-
     DWORD RunInstallerGui(const std::filesystem::path& packageDirectory)
     {
-        wchar_t windowsDirectory[MAX_PATH] = {};
-        const UINT length = GetWindowsDirectoryW(windowsDirectory, ARRAYSIZE(windowsDirectory));
-        if (length == 0 || length >= ARRAYSIZE(windowsDirectory))
-            throw std::system_error(GetLastError(), std::system_category());
-
-        const std::filesystem::path powershell = std::filesystem::path(windowsDirectory) /
-            L"System32\\WindowsPowerShell\\v1.0\\powershell.exe";
         const std::filesystem::path guiScript = packageDirectory / L"Installer-Gui.ps1";
-        std::wstring commandLine = Quote(powershell.wstring()) +
-            L" -NoProfile -ExecutionPolicy Bypass -File " + Quote(guiScript.wstring()) +
-            L" -PackageDirectory " + Quote(packageDirectory.wstring());
-
-        STARTUPINFOW startup = {};
-        startup.cb = sizeof(startup);
-        PROCESS_INFORMATION process = {};
-        std::vector<wchar_t> writableCommandLine(commandLine.begin(), commandLine.end());
-        writableCommandLine.push_back(L'\0');
-        if (!CreateProcessW(
-            powershell.c_str(), writableCommandLine.data(), nullptr, nullptr, FALSE,
-            CREATE_NO_WINDOW, nullptr, packageDirectory.c_str(), &startup, &process))
-        {
-            throw std::system_error(GetLastError(), std::system_category());
-        }
-
-        CloseHandle(process.hThread);
-        WaitForSingleObject(process.hProcess, INFINITE);
-        DWORD exitCode = ERROR_INSTALL_FAILURE;
-        if (!GetExitCodeProcess(process.hProcess, &exitCode))
-        {
-            const DWORD error = GetLastError();
-            CloseHandle(process.hProcess);
-            throw std::system_error(error, std::system_category());
-        }
-        CloseHandle(process.hProcess);
-        return exitCode;
+        const std::filesystem::path powershell =
+            xucrun::powershell_host::Select(L"xucRun Installer", true);
+        if (powershell.empty())
+            return ERROR_INSTALL_USEREXIT;
+        return xucrun::powershell_host::RunScript(
+            powershell, guiScript,
+            {
+                L"-PackageDirectory", packageDirectory.wstring(),
+                L"-PowerShellPath", powershell.wstring()
+            },
+            packageDirectory);
     }
+
 }
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int)
 {
+    // /DEPENDENTLOADFLAG covers the import table; this covers later run-time loads.
+    if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32))
+        return ERROR_INSTALL_FAILURE;
     std::filesystem::path temporaryDirectory;
     try
     {
+        if (commandLine && *commandLine)
+        {
+            int argumentCount = 0;
+            wchar_t** arguments =
+                CommandLineToArgvW(GetCommandLineW(), &argumentCount);
+            if (!arguments)
+                throw std::system_error(GetLastError(), std::system_category());
+            const bool probe = argumentCount == 2 &&
+                _wcsicmp(arguments[1], L"--probe") == 0;
+            LocalFree(arguments);
+            if (!probe)
+                return ERROR_INVALID_PARAMETER;
+            xucrun::powershell_host::Select(L"", false);
+            return ERROR_SUCCESS;
+        }
+
         temporaryDirectory = CreateTemporaryDirectory();
         const PayloadFile payloadFiles[] = {
             { IDR_GUI_SCRIPT, L"Installer-Gui.ps1", true },
@@ -177,7 +171,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         };
         for (const PayloadFile& payload : payloadFiles)
             ExtractResource(temporaryDirectory, payload);
-
         const DWORD exitCode = RunInstallerGui(temporaryDirectory);
         const std::wstring cleanupWarning = RemoveTemporaryDirectory(temporaryDirectory);
         if (!cleanupWarning.empty())

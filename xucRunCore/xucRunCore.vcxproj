@@ -22,6 +22,7 @@ Approach: Configures the target inputs and x64 Debug and Release settings throug
     <ClCompile Include="BrokerContracts.cpp" />
     <ClCompile Include="BrokerPipeClient.cpp" />
     <ClCompile Include="BrokerSerialization.cpp" />
+    <ClCompile Include="PowerShellHostSelector.cpp" />
     <ClCompile Include="ClientCommandLine.cpp" />
     <ClCompile Include="ClientProcessContext.cpp" />
     <ClCompile Include="DocumentationNameMapping.cpp" />
@@ -42,6 +43,7 @@ Approach: Configures the target inputs and x64 Debug and Release settings throug
     <ClInclude Include="BrokerSerializationCore.inl" />
     <ClInclude Include="BrokerSerializationCredentials.inl" />
     <ClInclude Include="BrokerSerialization.h" />
+    <ClInclude Include="PowerShellHostSelector.h" />
     <ClInclude Include="ClientCommandLine.h" />
     <ClInclude Include="ClientProcessContext.h" />
     <ClInclude Include="DocumentationNameMapping.h" />

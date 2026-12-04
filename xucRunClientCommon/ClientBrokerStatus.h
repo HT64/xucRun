@@ -36,4 +36,6 @@ namespace xucrun::broker_status
 		DWORD timeoutMilliseconds, BrokerServiceState& finalState);
 	BrokerStorePurgeResult PurgeBrokerStore();
 	bool EnableBrokerService(DWORD& windowsError);
+	int RunEnableBrokerServiceCommand();
+	int RunDisableBrokerServiceCommand();
 }

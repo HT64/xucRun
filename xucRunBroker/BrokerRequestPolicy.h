@@ -28,7 +28,7 @@
 	X(TrackedProcessList, true) \
 	X(TrackedProcessRegistration, false) \
 	X(StatusIconList, true) \
-	X(BrokerStop, true) \
+	X(BrokerStop, false) \
 	X(CredentialCaptureChallenge, false) \
 	X(CredentialCaptureHelper, false) \
 	X(CredentialCaptureSubmit, false) \
@@ -119,7 +119,7 @@ constexpr bool RunBrokerRequestPolicySelfTest() noexcept
 			return false;
 		}
 	}
-	return trayAllowedCount == 6;
+	return trayAllowedCount == 5;
 }
 
 static_assert(static_cast<std::size_t>(BrokerRequestKind::Count) == 30);
@@ -129,7 +129,7 @@ static_assert(IsTrayRequestAllowed(BrokerRequestKind::CredentialList));
 static_assert(IsTrayRequestAllowed(BrokerRequestKind::ApprovalList));
 static_assert(IsTrayRequestAllowed(BrokerRequestKind::TrackedProcessList));
 static_assert(IsTrayRequestAllowed(BrokerRequestKind::StatusIconList));
-static_assert(IsTrayRequestAllowed(BrokerRequestKind::BrokerStop));
+static_assert(!IsTrayRequestAllowed(BrokerRequestKind::BrokerStop));
 static_assert(!IsTrayRequestAllowed(BrokerRequestKind::Launch));
 static_assert(!IsTrayRequestAllowed(BrokerRequestKind::CredentialSave));
 static_assert(!IsTrayRequestAllowed(BrokerRequestKind::AdministrativeInventory));

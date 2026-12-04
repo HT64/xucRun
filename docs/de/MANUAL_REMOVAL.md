@@ -33,9 +33,10 @@ das gemeinsame Windows-Anwendungsprotokoll, nur um vorhandene xucRun-Ereignisse 
 
 ## Verfahren zur manuellen Entfernung
 
-Starten Sie eine 64-Bit-Windows-PowerShell 5.1 als Administrator und führen Sie darin die
-folgenden Schritte vollständig in der angegebenen Reihenfolge aus. Ermitteln Sie in diesem Fenster
-zuerst die vertrauenswürdigen Windows-Verzeichnisse über die Windows-APIs statt über geerbte
+Starten Sie die 64-Bit-Fassung von Windows PowerShell 5.1 oder eine stabile, für alle Benutzer
+installierte PowerShell ab Version 7 als Administrator und führen Sie darin die folgenden Schritte
+vollständig in der angegebenen Reihenfolge aus. Ermitteln Sie in diesem Fenster zuerst die
+vertrauenswürdigen Windows-Verzeichnisse über die Windows-APIs statt über geerbte
 Umgebungsvariablen:
 
 ```powershell

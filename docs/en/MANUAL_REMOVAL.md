@@ -32,9 +32,10 @@ Application event log merely to remove existing xucRun events.
 
 ## Manual removal procedure
 
-Start 64-bit Windows PowerShell 5.1 as an administrator and complete the following steps in the
-given order. First resolve the trusted Windows directories in that window through Windows APIs
-rather than inherited environment variables:
+Start 64-bit Windows PowerShell 5.1 or a stable PowerShell 7 or later that is installed for all
+users as an administrator and complete the following steps in the given order. First resolve the
+trusted Windows directories in that window through Windows APIs rather than inherited environment
+variables:
 
 ```powershell
 if (-not [Environment]::Is64BitProcess) {

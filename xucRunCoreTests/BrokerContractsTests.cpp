@@ -453,9 +453,9 @@ namespace
 
 		const std::wstring preservedCmdSwitches = InjectShellWorkingDirectory(
 			L"C:\\Windows\\System32\\cmd.exe",
-			L"/D /C exit /b 0 /K value", L"D:\\Users Common");
+			L"/D /C exit /b 0 /K value", L"C:\\Example Directory");
 		if (preservedCmdSwitches !=
-			L"/D /C \"cd /d \"D:\\Users Common\" && exit /b 0 /K value\"")
+			L"/D /C \"cd /d \"C:\\Example Directory\" && exit /b 0 /K value\"")
 		{
 			std::wcerr << L"cmd switch preservation failed: " <<
 				preservedCmdSwitches << L"\n";

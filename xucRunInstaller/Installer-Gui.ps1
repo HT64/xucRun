@@ -4,7 +4,8 @@ Displays the bilingual graphical xucRun installation workflow.
 
 .DESCRIPTION
 Builds a German or English Windows Forms installer UI for selecting automatic,
-German, or English application language and system-PATH registration. Automatic
+German, or English application language and system-PATH registration. It uses
+the PowerShell installation selected in the native installer dialog. Automatic
 is selected by default, while the installer UI follows the Windows language
 preferences of the interactive session user, including when UAC uses a different
 administrator account. Explicitly selecting German or English also changes the
@@ -24,21 +25,32 @@ If necessary, it lets
 the user download the runtime from Microsoft's fixed URL or select an existing
 redistributable, stages and validates its Microsoft signature, original file
 name, and minimum version, and installs it. The workflow then invokes the
-package signing script and installation script in hidden Windows PowerShell
-processes and reports their results.
+package signing script and installation script in hidden processes of the
+selected PowerShell installation and reports their results. Its process and
+uninstallation information explains how to repair the recorded PowerShell
+selection before or after that installation is removed or relocated.
 
 .PARAMETER PackageDirectory
 Specifies the mandatory directory containing the extracted xucRun package,
 including LICENSE, NOTICE, the signing and installation scripts, and payloads.
 The workflow may also use this protected directory to stage a downloaded redistributable.
 
+.PARAMETER PowerShellPath
+Specifies the PowerShell executable selected and validated by the native installer.
+
 .EXAMPLE
-.\xucRunInstaller\Installer-Gui.ps1 -PackageDirectory 'C:\ProgramData\xucRun-Installer-1234'
+.\xucRunInstaller\Installer-Gui.ps1 `
+    -PackageDirectory 'C:\ProgramData\xucRun-Installer-1234' `
+    -PowerShellPath 'C:\Program Files\PowerShell\7\pwsh.exe'
 
 Opens the installer for an extracted package in a protected staging directory.
 
 .NOTES
-Requires elevated Windows PowerShell 5.1, Windows Forms, System.Drawing, and
+Requires elevated 64-bit Windows PowerShell 5.1 or a stable 64-bit PowerShell
+installation from version 7 onward that is available to all users. The native
+installer obtains the user's selection before starting this interface; this
+script validates that selected installation again.
+Also requires Windows Forms, System.Drawing, and
 access to Windows certificate, registry, service, and runtime information.
 Completing installation can download or install the Microsoft Visual C++ x64
 runtime, create and trust a nonexportable machine-local certificate, sign the
@@ -52,10 +64,27 @@ cancellation. Opening the README uses the user's desktop shell and requires
 an available desktop and internet connection.
 #>
 param(
-    [Parameter(Mandatory)][string]$PackageDirectory
+    [Parameter(Mandatory)][string]$PackageDirectory,
+    [Parameter(Mandatory)][string]$PowerShellPath
 )
 
 $ErrorActionPreference = 'Stop'
+# An elevated run must not auto-load modules from per-user or inherited paths.
+# Only .NET calls are used here because no cmdlet may be resolved before this.
+$env:PSModulePath = @(
+    [IO.Path]::Combine($PSHOME, 'Modules')
+    [IO.Path]::Combine(
+        [Environment]::GetFolderPath([Environment+SpecialFolder]::System),
+        'WindowsPowerShell\v1.0\Modules')
+) -join [IO.Path]::PathSeparator
+$currentPowerShellPath = [IO.Path]::GetFullPath(
+    (Get-Process -Id $PID).Path)
+$PowerShellPath = [IO.Path]::GetFullPath($PowerShellPath)
+if (-not [string]::Equals(
+    $currentPowerShellPath, $PowerShellPath,
+    [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'The installer was not started by the selected PowerShell installation.'
+}
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
@@ -118,6 +147,193 @@ function Get-CurrentSessionUserSid {
     }
     return [Security.Principal.NTAccount]::new($accountName).Translate(
         [Security.Principal.SecurityIdentifier]).Value
+}
+
+function Assert-PowerShellHostPath {
+    param([Parameter(Mandatory)][string]$Path)
+
+    $current = [IO.Path]::GetFullPath($Path)
+    while ($current) {
+        if (-not (Test-Path -LiteralPath $current)) {
+            throw "PowerShell executable path does not exist: $current"
+        }
+        $item = Get-Item -LiteralPath $current -Force
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "PowerShell executable paths must not contain reparse points: $current"
+        }
+        $parent = [IO.Path]::GetDirectoryName($current)
+        if ([string]::IsNullOrEmpty($parent) -or $parent -eq $current) {
+            break
+        }
+        $current = $parent
+    }
+
+    Assert-ProtectedPowerShellHostPath -Path $Path
+    $signature = Get-AuthenticodeSignature -LiteralPath $Path
+    if ($signature.Status -ne [Management.Automation.SignatureStatus]::Valid -or
+        -not $signature.SignerCertificate -or
+        $signature.SignerCertificate.Subject -notmatch
+            '(^|,\s*)O=Microsoft Corporation(,|$)') {
+        throw "PowerShell executable does not have a valid Microsoft signature: $Path"
+    }
+}
+
+function Assert-ProtectedPowerShellHostPath {
+    param([Parameter(Mandatory)][string]$Path)
+
+    $allowedSids = [Collections.Generic.HashSet[string]]::new(
+        [StringComparer]::OrdinalIgnoreCase)
+    foreach ($sid in @('S-1-5-18', 'S-1-5-32-544')) {
+        [void]$allowedSids.Add($sid)
+    }
+    $trustedInstallerSid =
+        [Security.Principal.NTAccount]::new('NT SERVICE', 'TrustedInstaller').
+            Translate([Security.Principal.SecurityIdentifier]).Value
+    [void]$allowedSids.Add($trustedInstallerSid)
+
+    $fullPath = [IO.Path]::GetFullPath($Path)
+    $hostDirectory = [IO.Path]::GetDirectoryName($fullPath)
+    $fileRights =
+        [Security.AccessControl.FileSystemRights]::WriteData -bor
+        [Security.AccessControl.FileSystemRights]::AppendData -bor
+        [Security.AccessControl.FileSystemRights]::WriteExtendedAttributes -bor
+        [Security.AccessControl.FileSystemRights]::WriteAttributes -bor
+        [Security.AccessControl.FileSystemRights]::Delete -bor
+        [Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+        [Security.AccessControl.FileSystemRights]::TakeOwnership
+    $directoryRights = $fileRights -bor
+        [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles
+    # Delete also covers renaming an ancestor away from under the host.
+    $ancestorRights =
+        [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+        [Security.AccessControl.FileSystemRights]::Delete -bor
+        [Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+        [Security.AccessControl.FileSystemRights]::TakeOwnership
+
+    $current = $fullPath
+    while ($current) {
+        $acl = Get-Acl -LiteralPath $current
+        $ownerSid = [Security.Principal.NTAccount]::new($acl.Owner).
+            Translate([Security.Principal.SecurityIdentifier]).Value
+        if (-not $allowedSids.Contains($ownerSid)) {
+            throw "PowerShell installation path has an untrusted owner: $current"
+        }
+        $dangerousRights = if (
+            [string]::Equals($current, $fullPath,
+                [StringComparison]::OrdinalIgnoreCase)) {
+            $fileRights
+        }
+        elseif ([string]::Equals($current, $hostDirectory,
+            [StringComparison]::OrdinalIgnoreCase)) {
+            $directoryRights
+        }
+        else {
+            $ancestorRights
+        }
+        foreach ($rule in $acl.GetAccessRules(
+            $true, $true, [Security.Principal.SecurityIdentifier])) {
+            if ($rule.AccessControlType -ne
+                    [Security.AccessControl.AccessControlType]::Allow -or
+                ($rule.PropagationFlags -band
+                    [Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0 -or
+                $allowedSids.Contains($rule.IdentityReference.Value)) {
+                continue
+            }
+            if (($rule.FileSystemRights -band $dangerousRights) -ne 0) {
+                throw "PowerShell installation path is writable by an unprivileged identity: $current"
+            }
+        }
+        $parent = [IO.Path]::GetDirectoryName($current)
+        if ([string]::IsNullOrEmpty($parent) -or $parent -eq $current) {
+            break
+        }
+        $current = $parent
+    }
+}
+
+function Get-SupportedPowerShellHosts {
+    param([Parameter(Mandatory)][string]$Candidate)
+
+    $probe = @'
+$requiredCommands = @(
+    'Export-Certificate'
+    'Get-Acl'
+    'Get-AuthenticodeSignature'
+    'Get-CimInstance'
+    'Get-ScheduledTask'
+    'Import-Certificate'
+    'New-ScheduledTaskAction'
+    'New-ScheduledTaskPrincipal'
+    'New-ScheduledTaskSettingsSet'
+    'New-ScheduledTaskTrigger'
+    'New-SelfSignedCertificate'
+    'Register-ScheduledTask'
+    'Set-Acl'
+    'Set-AuthenticodeSignature'
+    'Unregister-ScheduledTask'
+)
+[pscustomobject]@{
+    Edition = $PSVersionTable.PSEdition
+    Major = $PSVersionTable.PSVersion.Major
+    Minor = $PSVersionTable.PSVersion.Minor
+    Patch = if ($PSVersionTable.PSEdition -eq 'Core') {
+        $PSVersionTable.PSVersion.Patch
+    } else {
+        $PSVersionTable.PSVersion.Build
+    }
+    PreReleaseLabel = [string]$PSVersionTable.PSVersion.PreReleaseLabel
+    Is64Bit = [Environment]::Is64BitProcess
+    MissingCommands = @($requiredCommands | Where-Object {
+        -not (Get-Command $_ -ErrorAction SilentlyContinue)
+    })
+} | ConvertTo-Json -Compress
+'@
+    $encodedProbe =
+        [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe))
+    $hosts = @()
+    foreach ($candidate in @($Candidate)) {
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+            continue
+        }
+        Assert-PowerShellHostPath -Path $candidate
+        $output = @(& $candidate -NoLogo -NoProfile -NonInteractive `
+            -EncodedCommand $encodedProbe 2>$null)
+        if ($LASTEXITCODE -ne 0) {
+            throw "PowerShell installation validation failed: $candidate"
+        }
+        $state = ($output -join "`n") | ConvertFrom-Json
+        $version = [Version]::new(
+            [int]$state.Major, [int]$state.Minor, [int]$state.Patch)
+        $supported =
+            [bool]$state.Is64Bit -and
+            @($state.MissingCommands).Count -eq 0 -and (
+                ($state.Edition -eq 'Desktop' -and
+                    $version.Major -eq 5 -and $version.Minor -eq 1) -or
+                ($state.Edition -eq 'Core' -and
+                    $version.Major -ge 7 -and
+                    [string]::IsNullOrWhiteSpace($state.PreReleaseLabel)))
+        if (-not $supported) {
+            continue
+        }
+        $name = if ($state.Edition -eq 'Desktop') {
+            'Windows PowerShell'
+        }
+        else {
+            'PowerShell'
+        }
+        $hosts += [pscustomobject]@{
+            Path = [IO.Path]::GetFullPath($candidate)
+            DisplayName = "$name $version - $candidate"
+            Edition = [string]$state.Edition
+            Version = $version
+        }
+    }
+    if ($hosts.Count -eq 0) {
+        throw 'No supported 64-bit Windows PowerShell 5.1 or stable PowerShell installation from version 7 onward available to all users was found.'
+    }
+    return @($hosts | Sort-Object `
+        @{ Expression = { if ($_.Edition -eq 'Desktop') { 0 } else { 1 } } },
+        @{ Expression = { $_.Version }; Descending = $true })
 }
 
 function Get-InitialInstallerLanguage {
@@ -193,7 +409,7 @@ $texts = @{
         SettingsTab = 'Einstellungen'
         DetailsTab = 'Ablauf und Deinstallation'
         SecurityTab = 'Sicherheitshinweise'
-        LicenseTab = 'Lizenz'
+        LicenseTab = 'Lizenzbedingungen'
         LicenseIntroduction = 'xucRun ist Open Source und steht unter der Apache License 2.0. Der vollständige Lizenztext und die Urheberhinweise werden unten angezeigt.'
         Acknowledgment = 'Ich stimme den Lizenzbedingungen zu und habe die Sicherheitshinweise verstanden.'
         ReadmeLink = 'Anwenderdokumentation auf GitHub öffnen'
@@ -204,17 +420,19 @@ $texts = @{
         SecurityNotice = @'
 xucRun verwendet Windows-APIs zur Speicherung von Anmeldedaten und muss sie vorübergehend verarbeiten, um ein Programm unter einem anderen Benutzerkonto zu starten. Gegen das Auslesen oder den Missbrauch durch ausreichend privilegierte Malware oder ein kompromittiertes System kann es keinen vollständigen Schutz bieten.
 
-Dies gilt zwar für nahezu jede Software, muss bei Werkzeugen zur Rechteerhöhung jedoch aus einem weiteren Grund beachtet werden: Schadsoftware mit eingeschränkten Rechten könnte versuchen, ein solches Werkzeug als Sprungbrett zu höheren Rechten zu nutzen. Bei xucRun könnte sie dazu einen Start anstoßen, der zu einer noch gültigen Freigabe passt. Oder sie könnte einen vorgesehenen Aufruf manipulieren, wenn sie Einfluss auf dessen Parameter hätte, beziehungsweise dessen Wirkung über veränderbare Skripte, Konfigurationsdateien oder andere von der gestarteten Anwendung verwendete Daten beeinflussen. Ob xucRun bei einem manipulierten Aufruf auf Abweichungen von einer gespeicherten Freigabe hinweist und eine neue Freigabe verlangt, hängt unter anderem davon ab, welchen Umfang der Benutzer für die bestehende Freigabe gewählt hat. Eine vor der Ausführung erforderliche Windows-UAC-Bestätigung bleibt davon unabhängig, belegt für sich genommen jedoch nicht, dass der Aufruf unverändert ist.
+Dies gilt zwar für nahezu jede Software, ist bei Werkzeugen zur Rechteerhöhung jedoch aus einem weiteren Grund zu beachten: Schadsoftware mit eingeschränkten Rechten könnte versuchen, ein solches Werkzeug als Sprungbrett zu höheren Rechten zu nutzen. Bei xucRun könnte sie dazu einen Start anstoßen, der zu einer noch gültigen Freigabe passt. Oder sie könnte einen vorgesehenen Aufruf manipulieren, wenn sie Einfluss auf dessen Parameter hätte, beziehungsweise dessen Wirkung über veränderbare Skripte, Konfigurationsdateien oder andere von der gestarteten Anwendung verwendete Daten beeinflussen. Ob xucRun bei einem manipulierten Aufruf auf Abweichungen von einer gespeicherten Freigabe hinweist und eine neue Freigabe verlangt, hängt unter anderem davon ab, welchen Umfang der Benutzer für die bestehende Freigabe gewählt hat. Eine vor der Ausführung erforderliche Windows-UAC-Bestätigung bleibt davon unabhängig, belegt für sich genommen jedoch nicht, dass der Aufruf unverändert ist.
 
 Wie jeder mit Systemrechten ausgeführte Dienst bildet auch der im Hintergrund laufende xucRun-Broker eine lokale Angriffsfläche. Seine eingeschränkten Schnittstellen, die umfangreichen, mehrstufigen Prüfungen und weitere Härtungsmaßnahmen begrenzen diese Angriffsfläche, können Implementierungsfehler oder unbekannte Schwachstellen jedoch nicht vollständig ausschließen.
 
-Setzen Sie xucRun nur auf vertrauenswürdigen, selbst verwalteten Systemen ohne erhöhten Schutzbedarf ein. Verwenden Sie für xucRun-Aufrufe nur vertrauenswürdige Anwendungen, Skripte, Verknüpfungen und Konfigurationsdateien. Schützen Sie diese vor unbefugten Änderungen. Wählen Sie Umfang und Dauer wiederverwendbarer Freigaben passend zu Ihrem Anwendungsfall: Längere und weiter gefasste Freigaben können den Bedienkomfort erhöhen, während kürzere und enger gefasste Freigaben die Möglichkeiten einer unerwünschten oder missbräuchlichen Wiederverwendung stärker begrenzen und dafür häufiger eine erneute Freigabeentscheidung erfordern. Die Wahl des Zielkontos ergibt sich aus der für den Start benötigten Benutzeridentität und den erforderlichen Rechten. Stellen Sie sicher, dass Sie die Auswirkungen der gewählten Benutzeridentität und Rechte verstehen, insbesondere bei der Wahl eines höher privilegierten Zielkontos.
+Setzen Sie xucRun nur auf vertrauenswürdigen, selbst verwalteten Systemen ohne erhöhten Schutzbedarf ein. Verwenden Sie für xucRun-Aufrufe nur vertrauenswürdige Anwendungen, Skripte, Verknüpfungen und Konfigurationsdateien. Schützen Sie diese vor unbefugten Änderungen. Wenn Sie xucRun nur zeitweise benötigen, können Sie den Broker außerhalb dieser Nutzungszeiten deaktivieren. Die erneute Aktivierung erfordert Windows-UAC und bei Verwendung eines Standardkontos die Anmeldedaten eines Administratorkontos. Wählen Sie Umfang und Dauer wiederverwendbarer Freigaben passend zu Ihrem Anwendungsfall: Längere und weiter gefasste Freigaben können den Bedienkomfort erhöhen, während kürzere und enger gefasste Freigaben die Möglichkeiten einer unerwünschten oder missbräuchlichen Wiederverwendung stärker begrenzen und dafür häufiger eine erneute Freigabeentscheidung erfordern. Die Wahl des Zielkontos ergibt sich aus der für den Start benötigten Benutzeridentität und den erforderlichen Rechten. Stellen Sie sicher, dass Sie die Auswirkungen der gewählten Benutzeridentität und Rechte verstehen, insbesondere bei der Wahl eines höher privilegierten Zielkontos.
 '@
         LanguageLabel = 'Programmsprache'
         LanguageAutomatic = 'Automatisch'
         LanguageGerman = 'Deutsch'
         LanguageEnglish = 'English'
         LanguageHint = 'Automatisch folgt der Windows-Anzeigesprache des jeweiligen Benutzers. Später über xucRun.ini, mit dem optionalen Tray-Add-on auch direkt in dessen Menü änderbar.'
+        PowerShellLabel = 'PowerShell für Installation'
+        PowerShellHint = 'Die gewählte PowerShell-Installation wird für die Installation und spätere Deinstallation gespeichert.'
         PathCheck = '{0} zum systemweiten PATH hinzufügen'
         RuntimeCompatible = 'Erkannte Version der Microsoft Visual C++ Runtime x64: {0} (kompatibel)'
         RuntimeTooOld = 'Erkannte Version der Microsoft Visual C++ Runtime x64: {0} (zu alt)'
@@ -234,13 +452,14 @@ Setzen Sie xucRun nur auf vertrauenswürdigen, selbst verwalteten Systemen ohne 
         CertificateExpired = 'Das vorhandene lokale xucRun-Zertifikat ist abgelaufen. Bei der Installation wird ein neues Zertifikat erstellt.'
         CertificateAmbiguous = 'Es wurden mehrere verwendbare lokale xucRun-Zertifikate gefunden. Die Installation kann nicht eindeutig fortgesetzt werden.'
         CertificateWarning = 'Der private Schlüssel ist nicht exportierbar und bleibt auf diesem Computer.'
-        RepairNotice = "Installierte Version: {0}`r`nInstalliert/zuletzt aktualisiert: {1}`r`nDie Installation wird mit den gewählten Einstellungen repariert."
-        UpdateNotice = "Installierte Version: {0}`r`nInstalliert/zuletzt aktualisiert: {1}`r`nDie Installation wird mit den gewählten Einstellungen aktualisiert."
+        RepairNotice = "Installierte Version: {0}`r`nInstalliert/zuletzt aktualisiert: {1}`r`nBei der letzten Installation verwendete PowerShell: {2}`r`nDie Installation wird mit den gewählten Einstellungen repariert."
+        UpdateNotice = "Installierte Version: {0}`r`nInstalliert/zuletzt aktualisiert: {1}`r`nBei der letzten Installation verwendete PowerShell: {2}`r`nDie Installation wird mit den gewählten Einstellungen aktualisiert."
         NewInstallNotice = 'Es wurde keine vorhandene xucRun-Installation erkannt. xucRun wird mit den gewählten Einstellungen installiert.'
         UnknownInstallTime = 'nicht verfügbar'
+        UnknownInstallPowerShell = 'nicht aufgezeichnet'
         TrayNotInstalled = 'xucRun Tray: nicht installiert.'
         TrayCompatible = 'xucRun Tray: Version {0} ist kompatibel und kann bei dieser Core-Installation beibehalten werden.'
-        TrayLegacyInstallation = 'xucRun Tray wurde ohne separaten Deinstallationseintrag gefunden. Verwenden Sie den Installer der vollständigen Distribution.'
+        TrayLegacyInstallation = 'xucRun Tray wurde ohne eigenen Deinstallationseintrag gefunden. Entfernen Sie xucRun Tray zuerst mit dem Installer, mit dem es eingerichtet wurde, oder gemäß der Anleitung zur manuellen Entfernung.'
         TrayVersionMismatch = "xucRun Tray ist nicht mit diesem Core-Paket kompatibel.`r`nRegistrierte Tray-Version: {0}   Tray-Dateiversion: {1}   Core-Paketversion: {2}`r`nDeinstallieren Sie zuerst xucRun Tray."
         TrayIncomplete = 'Die installierte xucRun-Tray-Version ist unvollständig: {0}. Deinstallieren Sie zuerst xucRun Tray.'
         TraySignerUnavailable = 'Das installierte xucRun Tray kann nicht beibehalten werden, weil das bisherige lokale xucRun-Zertifikat nicht eindeutig wiederverwendet werden kann. Deinstallieren Sie zuerst xucRun Tray.'
@@ -302,6 +521,8 @@ DEINSTALLATION
 
 Die Deinstallation erfolgt über „Installierte Apps“ beziehungsweise „Programme und Features“. Alternativ kann Install-xucRun.ps1 im Installationsverzeichnis mit -Uninstall ausgeführt werden.
 
+Die ausgewählte PowerShell-Installation wird im Deinstallationseintrag gespeichert und muss für Wartung und Deinstallation verfügbar bleiben. Eine Aktualisierung derselben PowerShell am unveränderten Installationsort erfordert normalerweise keine Anpassung. Bevor die gespeicherte PowerShell entfernt oder an einen anderen Installationsort verschoben wird, muss dieser xucRun-Installer erneut ausgeführt und eine andere verfügbare PowerShell ausgewählt werden. Wurde sie bereits entfernt oder verschoben, repariert ein erneuter Installerlauf den Deinstallationseintrag.
+
 Ein installiertes xucRun Tray muss zuvor separat deinstalliert werden. Beim Start über Installierte Apps bleibt das PowerShell-Fenster verborgen; ein manueller Skriptaufruf behält seine Konsolenausgabe.
 
 Vor der ersten Änderung verlangt die normale Deinstallation eine ausdrückliche Bestätigung. Bei Abbruch bleiben Installation und Daten unverändert. Beim manuellen Aufruf mit -NoSuccessDialog entfallen Bestätigung sowie Erfolgs- und Fehlerdialoge.
@@ -318,7 +539,7 @@ Bei der normalen Deinstallation führt die Erfolgsbestätigung entfernte Kompone
         SettingsTab = 'Settings'
         DetailsTab = 'Process and uninstallation'
         SecurityTab = 'Security information'
-        LicenseTab = 'License'
+        LicenseTab = 'License terms'
         LicenseIntroduction = 'xucRun is open source and is licensed under the Apache License 2.0. The complete license text and attribution notices are shown below.'
         Acknowledgment = 'I agree to the license terms and understand the security information.'
         ReadmeLink = 'Open user documentation on GitHub'
@@ -333,13 +554,15 @@ Although this applies to almost any software, privilege-elevation tools require 
 
 Like any service running with system privileges, the xucRun broker operating in the background represents a local attack surface. Its restricted interfaces, extensive multi-stage validation, and additional hardening measures limit this attack surface but cannot completely rule out implementation defects or unknown vulnerabilities.
 
-Use xucRun only on trusted, self-managed systems that do not require an elevated level of protection. Use only trusted applications, scripts, shortcuts, and configuration files for xucRun invocations. Protect them against unauthorized changes. Choose the scope and duration of reusable approvals to suit your use case: Longer-lasting and more broadly scoped approvals can improve convenience, while shorter and more narrowly scoped approvals more tightly limit the opportunities for unwanted or malicious reuse and therefore require a new approval decision more often. The choice of target account follows from the user identity and privileges required for the launch. Make sure you understand the implications of the selected user identity and privileges, especially when choosing a more highly privileged target account.
+Use xucRun only on trusted, self-managed systems that do not require an elevated level of protection. Use only trusted applications, scripts, shortcuts, and configuration files for xucRun invocations. Protect them against unauthorized changes. If you use xucRun only occasionally, you can disable the broker outside those periods. Re-enabling it requires Windows UAC and, when using a standard account, the credentials of an administrator account. Choose the scope and duration of reusable approvals to suit your use case: Longer-lasting and more broadly scoped approvals can improve convenience, while shorter and more narrowly scoped approvals more tightly limit the opportunities for unwanted or malicious reuse and therefore require a new approval decision more often. The choice of target account follows from the user identity and privileges required for the launch. Make sure you understand the implications of the selected user identity and privileges, especially when choosing a more highly privileged target account.
 '@
         LanguageLabel = 'Application language'
         LanguageAutomatic = 'Automatic'
         LanguageGerman = 'Deutsch'
         LanguageEnglish = 'English'
         LanguageHint = 'Automatic follows each user''s Windows display language. It can be changed later in xucRun.ini or, with the optional Tray add-on, directly in its menu.'
+        PowerShellLabel = 'PowerShell for installation'
+        PowerShellHint = 'The selected PowerShell installation is recorded for installation and later uninstallation.'
         PathCheck = 'Add {0} to the system-wide PATH'
         RuntimeCompatible = 'Detected Microsoft Visual C++ Runtime x64 version: {0} (compatible)'
         RuntimeTooOld = 'Detected Microsoft Visual C++ Runtime x64 version: {0} (too old)'
@@ -359,13 +582,14 @@ Use xucRun only on trusted, self-managed systems that do not require an elevated
         CertificateExpired = 'The existing local xucRun certificate has expired. A new certificate will be created during installation.'
         CertificateAmbiguous = 'Multiple usable local xucRun certificates were found. Installation cannot continue unambiguously.'
         CertificateWarning = 'The private key is non-exportable and remains on this computer.'
-        RepairNotice = "Installed version: {0}`r`nInstalled/last updated: {1}`r`nThe installation will be repaired with the selected settings."
-        UpdateNotice = "Installed version: {0}`r`nInstalled/last updated: {1}`r`nThe installation will be updated with the selected settings."
+        RepairNotice = "Installed version: {0}`r`nInstalled/last updated: {1}`r`nPowerShell used for the last installation: {2}`r`nThe installation will be repaired with the selected settings."
+        UpdateNotice = "Installed version: {0}`r`nInstalled/last updated: {1}`r`nPowerShell used for the last installation: {2}`r`nThe installation will be updated with the selected settings."
         NewInstallNotice = 'No existing xucRun installation was detected. xucRun will be installed with the selected settings.'
         UnknownInstallTime = 'not available'
+        UnknownInstallPowerShell = 'not recorded'
         TrayNotInstalled = 'xucRun Tray: not installed.'
         TrayCompatible = 'xucRun Tray: version {0} is compatible and can remain installed during this Core installation.'
-        TrayLegacyInstallation = 'xucRun Tray was found without a separate uninstall entry. Use the full Distribution installer.'
+        TrayLegacyInstallation = 'xucRun Tray was found without its own uninstall entry. Remove xucRun Tray first with the installer that set it up, or follow the manual removal guide.'
         TrayVersionMismatch = "xucRun Tray is not compatible with this Core package.`r`nRegistered Tray version: {0}   Tray file version: {1}   Core package version: {2}`r`nUninstall xucRun Tray first."
         TrayIncomplete = 'The installed xucRun Tray version is incomplete: {0}. Uninstall xucRun Tray first.'
         TraySignerUnavailable = 'The installed xucRun Tray cannot remain because the previous local xucRun certificate cannot be reused unambiguously. Uninstall xucRun Tray first.'
@@ -426,6 +650,8 @@ If the broker service was running before the update, it is restarted automatical
 UNINSTALLATION
 
 Uninstall through “Installed apps” or “Programs and Features”. Alternatively, run Install-xucRun.ps1 in the installation directory with -Uninstall.
+
+The selected PowerShell installation is recorded in the uninstall entry and must remain available for maintenance and uninstallation. Updating the same PowerShell at its unchanged installation location normally requires no action. Before removing the recorded PowerShell installation or moving it to another location, run this xucRun installer again and select another available PowerShell installation. If it was already removed or moved, running the installer again repairs the uninstall entry.
 
 An installed xucRun Tray must be uninstalled separately first. When started through Installed apps, the PowerShell window remains hidden; a manual script invocation retains its console output.
 
@@ -761,6 +987,7 @@ function Get-InstalledProductState {
         return $null
     }
 
+    # Pre-0.9.1.11 entries can lack some or all metadata read below.
     $installedAt = [DateTimeOffset]::MinValue
     $timestamp = [string]$key.GetValue('InstallTimestampUtc', '')
     if (-not [DateTimeOffset]::TryParse(
@@ -769,17 +996,45 @@ function Get-InstalledProductState {
         [Globalization.DateTimeStyles]::RoundtripKind,
         [ref]$installedAt)) {
         $installLocation = [string]$key.GetValue('InstallLocation', '')
-        $clientPath = Join-Path $installLocation 'xucRun.exe'
-        $installedAt = if (Test-Path -LiteralPath $clientPath -PathType Leaf) {
+        $clientPath = if (
+            [string]::IsNullOrWhiteSpace($installLocation)) {
+            $null
+        } else {
+            Join-Path $installLocation 'xucRun.exe'
+        }
+        $installedAt = if (
+            -not [string]::IsNullOrWhiteSpace($clientPath) -and
+            (Test-Path -LiteralPath $clientPath -PathType Leaf)) {
             [DateTimeOffset](Get-Item -LiteralPath $clientPath).CreationTime
         } else {
             $null
         }
     }
 
+    $powerShellDisplayName = [string]$key.GetValue(
+        'PowerShellHostDisplayName', '')
+    if ([string]::IsNullOrWhiteSpace($powerShellDisplayName)) {
+        $powerShellPath = [string]$key.GetValue('PowerShellHostPath', '')
+        if (-not [string]::IsNullOrWhiteSpace($powerShellPath) -and
+            (Test-Path -LiteralPath $powerShellPath -PathType Leaf)) {
+            $executableName = [IO.Path]::GetFileName($powerShellPath)
+            if ($executableName -eq 'powershell.exe') {
+                $powerShellDisplayName = 'Windows PowerShell 5.1'
+            }
+            elseif ($executableName -eq 'pwsh.exe') {
+                $productVersion = (Get-Item -LiteralPath $powerShellPath).
+                    VersionInfo.ProductVersion
+                if ($productVersion -match '^\d+\.\d+(?:\.\d+){0,2}') {
+                    $powerShellDisplayName = "PowerShell $($Matches[0])"
+                }
+            }
+        }
+    }
+
     return [pscustomobject]@{
         Version = $version
         InstalledAt = $installedAt
+        PowerShellDisplayName = $powerShellDisplayName
     }
 }
 
@@ -803,9 +1058,15 @@ function Get-InstallNoticeText {
     } else {
         'UpdateNotice'
     }
+    $powerShellDisplayName =
+        $script:installedProductState.PowerShellDisplayName
+    if ([string]::IsNullOrWhiteSpace($powerShellDisplayName)) {
+        $powerShellDisplayName = Get-Text -Key UnknownInstallPowerShell
+    }
     return Get-Text -Key $noticeKey -Arguments @(
         $script:installedProductState.Version,
-        $installedAtText)
+        $installedAtText,
+        $powerShellDisplayName)
 }
 
 function Set-Status {
@@ -1002,13 +1263,6 @@ function Confirm-VcRuntime {
 
 function Invoke-HiddenPowerShell {
     param([Parameter(Mandatory)][string[]]$Arguments)
-    $systemDirectory = [Environment]::GetFolderPath(
-        [Environment+SpecialFolder]::System)
-    if ([string]::IsNullOrWhiteSpace($systemDirectory)) {
-        throw 'The Windows system directory could not be resolved.'
-    }
-    $powerShellPath =
-        Join-Path $systemDirectory 'WindowsPowerShell\v1.0\powershell.exe'
     $id = [Guid]::NewGuid().ToString('N')
     $logDirectory = [IO.Path]::GetTempPath()
     $standardOutputPath =
@@ -1054,6 +1308,8 @@ function Get-ProcessFailure {
 $script:certificateState = Get-LocalCertificateState
 $script:installedProductState = Get-InstalledProductState
 $script:vcRuntimeState = Get-VcRuntimeState
+$powerShellHosts = @(Get-SupportedPowerShellHosts -Candidate $PowerShellPath)
+$selectedPowerShell = $powerShellHosts[0]
 $packageClientPath = Join-Path $PackageDirectory 'xucRun.exe'
 $packageProductVersion = [string](
     Get-Item -LiteralPath $packageClientPath).VersionInfo.ProductVersion
@@ -1129,6 +1385,19 @@ $languageHint.AutoSize = $true
 $languageHint.Location = [Drawing.Point]::new(14, 45)
 $languageHint.MaximumSize = [Drawing.Size]::new(522, 0)
 $settingsTab.Controls.Add($languageHint)
+
+$powerShellLabel = [Windows.Forms.Label]::new()
+$powerShellLabel.Size = [Drawing.Size]::new(180, 24)
+$settingsTab.Controls.Add($powerShellLabel)
+$powerShellValue = [Windows.Forms.Label]::new()
+$powerShellValue.AutoEllipsis = $true
+$powerShellValue.Size = [Drawing.Size]::new(326, 36)
+$powerShellValue.Text = $selectedPowerShell.DisplayName
+$settingsTab.Controls.Add($powerShellValue)
+$powerShellHint = [Windows.Forms.Label]::new()
+$powerShellHint.AutoSize = $true
+$powerShellHint.MaximumSize = [Drawing.Size]::new(522, 0)
+$settingsTab.Controls.Add($powerShellHint)
 
 $pathCheck = [Windows.Forms.CheckBox]::new()
 $pathCheck.AutoSize = $true
@@ -1259,7 +1528,13 @@ $form.Controls.Add($cancelButton)
 
 function Update-SettingsLayout {
     $tabs.Top = [Math]::Max(100, $description.Bottom + 8)
-    $pathCheck.Top = $languageHint.Bottom + 8
+    $powerShellLabel.Location =
+        [Drawing.Point]::new(14, $languageHint.Bottom + 8)
+    $powerShellValue.Location =
+        [Drawing.Point]::new(210, $powerShellLabel.Top - 3)
+    $powerShellHint.Location = [Drawing.Point]::new(
+        14, [Math]::Max($powerShellLabel.Bottom, $powerShellValue.Bottom) + 6)
+    $pathCheck.Top = $powerShellHint.Bottom + 8
     $runtimeStatus.Top = $pathCheck.Bottom + 8
     $uacGroup.Top = $runtimeStatus.Bottom + 10
     $builtInAdministratorApprovalStatus.Top = $uacStatus.Bottom + 6
@@ -1305,6 +1580,8 @@ function Update-Language {
     $languageCombo.Items[1] = Get-Text -Key LanguageGerman
     $languageCombo.Items[2] = Get-Text -Key LanguageEnglish
     $languageHint.Text = Get-Text -Key LanguageHint
+    $powerShellLabel.Text = Get-Text -Key PowerShellLabel
+    $powerShellHint.Text = Get-Text -Key PowerShellHint
     $pathCheck.Text = Get-Text -Key PathCheck -Arguments @($installDirectory)
     $runtimeStatus.Text = Get-VcRuntimeStatusText
     $uacGroup.Text = Get-Text -Key UacGroup

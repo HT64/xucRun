@@ -3,6 +3,7 @@
 #include "ClientBrokerStatus.h"
 
 #include <Windows.h>
+#include <shellapi.h>
 #include <winsvc.h>
 
 #include <cstdint>
@@ -10,7 +11,9 @@
 #include <vector>
 
 #include "BrokerPipeClient.h"
+#include "ClientAccountIdentity.h"
 #include "ClientUiCommon.h"
+#include "ClientWindowsError.h"
 #include "Localization.h"
 
 namespace xucrun::broker_status
@@ -18,6 +21,35 @@ namespace xucrun::broker_status
 	namespace
 	{
 		constexpr DWORD PurgeBrokerStoreControl = 128;
+
+		bool GetExecutablePath(std::wstring& path)
+		{
+			std::vector<wchar_t> buffer(512);
+			for (;;)
+			{
+				const DWORD length = GetModuleFileNameW(
+					nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+				if (length == 0)
+					return false;
+				if (length < buffer.size() - 1)
+				{
+					path.assign(buffer.data(), length);
+					return true;
+				}
+				buffer.resize(buffer.size() * 2);
+			}
+		}
+
+		void ReportServiceCommandFailure(
+			localization::TextId messageId, DWORD error, const std::wstring& logMessage)
+		{
+			const std::wstring details = error == NO_ERROR
+				? localization::GetText(localization::TextId::CauseUnknown)
+				: localization::Format(localization::TextId::ErrorCode,
+					{ windows_error::FormatWindowsError(error) });
+			ui::ReportError(localization::Format(messageId, { details }),
+				logMessage + L" Windows error: " + std::to_wstring(error));
+		}
 	}
 
 	BrokerServiceState QueryBrokerServiceState()
@@ -111,6 +143,124 @@ namespace xucrun::broker_status
 		const bool started = broker::StartBrokerService(5000, &serviceError);
 		windowsError = serviceError;
 		return started;
+	}
+
+	int RunEnableBrokerServiceCommand()
+	{
+		if (!account_identity::IsRunningAsAdministrator())
+		{
+			std::wstring executablePath;
+			if (!GetExecutablePath(executablePath))
+			{
+				ReportServiceCommandFailure(localization::TextId::BrokerStartFailed,
+					GetLastError(), L"Resolving the xucRun executable for broker enable failed.");
+				return 1;
+			}
+
+			SHELLEXECUTEINFOW executeInfo = { sizeof(executeInfo) };
+			executeInfo.fMask = SEE_MASK_NOCLOSEPROCESS;
+			executeInfo.hwnd = ui::GetDialogOwnerWindow();
+			executeInfo.lpVerb = L"runas";
+			executeInfo.lpFile = executablePath.c_str();
+			executeInfo.lpParameters = L"/enable-broker";
+			executeInfo.nShow = SW_SHOWNORMAL;
+			if (!ShellExecuteExW(&executeInfo))
+			{
+				ReportServiceCommandFailure(localization::TextId::BrokerStartFailed,
+					GetLastError(), L"Requesting elevation for broker enable failed.");
+				return 1;
+			}
+
+			const DWORD waitResult = WaitForSingleObject(executeInfo.hProcess, INFINITE);
+			DWORD exitCode = ERROR_GEN_FAILURE;
+			const bool exitCodeAvailable = waitResult == WAIT_OBJECT_0 &&
+				GetExitCodeProcess(executeInfo.hProcess, &exitCode);
+			const DWORD waitError = waitResult == WAIT_FAILED
+				? GetLastError()
+				: ERROR_GEN_FAILURE;
+			CloseHandle(executeInfo.hProcess);
+			if (!exitCodeAvailable)
+			{
+				ReportServiceCommandFailure(localization::TextId::BrokerStartFailed,
+					waitError, L"Waiting for the elevated broker enable command failed.");
+				return 1;
+			}
+			return exitCode == ERROR_SUCCESS ? 0 : 1;
+		}
+
+		DWORD error = NO_ERROR;
+		if (EnableBrokerService(error))
+			return 0;
+		ReportServiceCommandFailure(localization::TextId::BrokerStartFailed, error,
+			L"Enabling the broker service failed.");
+		return 1;
+	}
+
+	int RunDisableBrokerServiceCommand()
+	{
+		const BrokerServiceState initialState = QueryBrokerServiceState();
+		if (initialState.status == BrokerServiceStatus::Disabled)
+			return 0;
+		if (initialState.status == BrokerServiceStatus::NotInstalled ||
+			initialState.status == BrokerServiceStatus::Unknown)
+		{
+			ReportServiceCommandFailure(localization::TextId::BrokerDisableFailed,
+				initialState.error, L"Querying the broker service before disabling it failed.");
+			return 1;
+		}
+
+		const int confirmation = ui::ShowMessageBox(ui::GetDialogOwnerWindow(),
+			localization::GetText(localization::TextId::BrokerDisableConfirmation),
+			ui::GetWindowTitle(localization::GetText(
+				localization::TextId::BrokerDisableTitle)),
+			MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 |
+				MB_SETFOREGROUND | MB_TOPMOST);
+		if (confirmation != IDYES)
+			return 1;
+
+		broker::BrokerStopRequest request;
+		request.requestId = broker::GenerateBrokerRequestId();
+		request.action = broker::BrokerServiceControlAction::Disable;
+		if (request.requestId == 0)
+		{
+			ReportServiceCommandFailure(localization::TextId::BrokerDisableFailed,
+				ERROR_GEN_FAILURE,
+				L"Generating the broker disable request identifier failed.");
+			return 1;
+		}
+
+		const broker::PipeBrokerStopResponse response =
+			broker::SubmitBrokerStopRequest(request);
+		DWORD error = response.windowsError;
+		bool accepted = response.status == broker::PipeBrokerStopStatus::Succeeded;
+		if (accepted)
+		{
+			error = response.result.windowsError;
+			accepted = response.result.status == broker::BrokerStopStatus::Accepted;
+		}
+		if (!accepted)
+		{
+			if (error == NO_ERROR)
+				error = response.status == broker::PipeBrokerStopStatus::InvalidResponse
+					? ERROR_INVALID_DATA
+					: ERROR_GEN_FAILURE;
+			ReportServiceCommandFailure(localization::TextId::BrokerDisableFailed, error,
+				L"Submitting the broker disable request failed.");
+			return 1;
+		}
+
+		BrokerServiceState finalState;
+		if (!WaitForBrokerServiceState(
+			BrokerServiceStatus::Disabled, 5000, finalState))
+		{
+			error = finalState.error == NO_ERROR
+				? ERROR_SERVICE_REQUEST_TIMEOUT
+				: finalState.error;
+			ReportServiceCommandFailure(localization::TextId::BrokerDisableFailed, error,
+				L"Waiting for the broker service to become disabled failed.");
+			return 1;
+		}
+		return 0;
 	}
 
 	bool WaitForBrokerServiceState(BrokerServiceStatus expectedStatus,

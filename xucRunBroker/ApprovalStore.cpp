@@ -182,6 +182,28 @@ namespace
 			EqualInsensitive(approval.targetPath, context.targetPath);
 	}
 
+	// Reads one stored approval. A value above the current limit can only stem from
+	// a version before 0.9.1.11: it could still match, but no longer be listed or
+	// deleted individually. It is removed and must be approved again.
+	bool ReadCurrentValue(const std::wstring& target,
+		std::vector<std::uint8_t>& value, bool& oversized, DWORD& error)
+	{
+		oversized = false;
+		if (!xucrun::broker_store::Read(target, value, error))
+			return false;
+		if (value.size() <= xucrun::broker::MaximumApprovalEntrySize)
+			return true;
+		oversized = true;
+		value.clear();
+		if (!xucrun::broker_store::Delete(target, error) &&
+			error != ERROR_NOT_FOUND)
+		{
+			return false;
+		}
+		error = NO_ERROR;
+		return true;
+	}
+
 	// Applies a confirmed path and hash change to an affected approval.
 	void ApplyUpdate(xucrun::approval::BrokerApprovalValue& approval,
 		const xucrun::approval_store::ProgramUpdateInfo& update)
@@ -290,12 +312,16 @@ namespace xucrun::approval_store
 		{
 			std::vector<std::uint8_t> value;
 			xucrun::approval::BrokerApprovalValue approval;
-			if (!xucrun::broker_store::Read(target, value, error) ||
-				!xucrun::approval::DeserializeBrokerApproval(value, approval))
+			bool oversized = false;
+			if (!ReadCurrentValue(target, value, oversized, error) ||
+				(!oversized &&
+					!xucrun::approval::DeserializeBrokerApproval(value, approval)))
 			{
 				error = ERROR_INVALID_DATA;
 				return false;
 			}
+			if (oversized)
+				continue;
 			if (!IsForAccount(approval, ownerUserSid, targetAccountSid))
 				continue;
 			if (!xucrun::broker_store::Delete(target, error) &&
@@ -330,12 +356,16 @@ namespace xucrun::approval_store
 		{
 			std::vector<std::uint8_t> value;
 			xucrun::approval::BrokerApprovalValue approval;
-			if (!xucrun::broker_store::Read(target, value, error) ||
-				!xucrun::approval::DeserializeBrokerApproval(value, approval))
+			bool oversized = false;
+			if (!ReadCurrentValue(target, value, oversized, error) ||
+				(!oversized &&
+					!xucrun::approval::DeserializeBrokerApproval(value, approval)))
 			{
 				error = ERROR_INVALID_DATA;
 				return false;
 			}
+			if (oversized)
+				continue;
 			if (EqualInsensitive(approval.ownerUserSid, ownerUserSid))
 			{
 				if (xucrun::approval::IsBrokerApprovalExpired(
@@ -378,12 +408,16 @@ namespace xucrun::approval_store
 		{
 			std::vector<std::uint8_t> value;
 			xucrun::approval::BrokerApprovalValue approval;
-			if (!xucrun::broker_store::Read(target, value, error) ||
-				!xucrun::approval::DeserializeBrokerApproval(value, approval))
+			bool oversized = false;
+			if (!ReadCurrentValue(target, value, oversized, error) ||
+				(!oversized &&
+					!xucrun::approval::DeserializeBrokerApproval(value, approval)))
 			{
 				error = ERROR_INVALID_DATA;
 				return false;
 			}
+			if (oversized)
+				continue;
 			if (approval.lifetime ==
 				xucrun::approval::BrokerApprovalLifetime::Until &&
 				approval.expiresAt <= now)
@@ -686,12 +720,16 @@ namespace xucrun::approval_store
 		{
 			std::vector<std::uint8_t> value;
 			xucrun::approval::BrokerApprovalValue approval;
-			if (!xucrun::broker_store::Read(target, value, error) ||
-				!xucrun::approval::DeserializeBrokerApproval(value, approval))
+			bool oversized = false;
+			if (!ReadCurrentValue(target, value, oversized, error) ||
+				(!oversized &&
+					!xucrun::approval::DeserializeBrokerApproval(value, approval)))
 			{
 				error = ERROR_INVALID_DATA;
 				return false;
 			}
+			if (oversized)
+				continue;
 			if (!EqualInsensitive(approval.ownerUserSid, context.ownerUserSid) ||
 				xucrun::approval::IsBrokerApprovalExpired(
 					approval, now, context.sessionLogonSid) ||

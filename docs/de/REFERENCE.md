@@ -97,7 +97,8 @@ weiterhin mit den Berechtigungen seines Kontos auf Netzwerkfreigaben zugreifen.
 | `xucrun /admin-status` | Daten aller Windows-Benutzer erhöht anzeigen und verwalten |
 | `xucrun /backup` | lokale Datensicherungen verwalten |
 | `xucrun /audit` | Sicherheitsdiagnose ausführen |
-| `xucrun /enable-broker` | einen deaktivierten Broker wieder aktivieren |
+| `xucrun /disable-broker` | den Broker nach Bestätigung für alle Benutzer deaktivieren und beenden |
+| `xucrun /enable-broker` | einen deaktivierten Broker nach Windows-UAC wieder aktivieren und starten |
 | `xucrun /clear-all` | gespeicherte Anmeldedaten, Freigaben, in geschützten xucRun-Dialogen angezeigte benutzerbezogene Merkmale und zugehörige Metadaten löschen |
 | `xucrun /help` | vollständige Hilfe anzeigen |
 
@@ -223,8 +224,10 @@ Auch die [Deinstallation](INSTALLATION.md#deinstallieren) entfernt die lokalen S
 
 ## Fehlerdiagnose
 
-`xucrun /help` zeigt die vollständige lokale Befehlsübersicht. Wurde der Brokerdienst
-deaktiviert, kann er mit `xucrun /enable-broker` wieder aktiviert werden.
+`xucrun /help` zeigt die vollständige lokale Befehlsübersicht. `xucrun /disable-broker` fragt nach,
+bevor der Brokerdienst für alle Benutzer deaktiviert und beendet wird. Der Befehl erfordert keine
+Administratorrechte. `xucrun /enable-broker` fordert bei Bedarf selbst Windows-UAC an, stellt den
+bedarfsgesteuerten Start wieder her und startet den Dienst.
 
 <a id="laufzeitinformationen"></a>
 

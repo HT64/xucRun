@@ -9,11 +9,18 @@ Approach: Walks through package verification, installer choices, and post-instal
 ## Prerequisites
 
 - an x64 Windows system,
-- Windows PowerShell 5.1 for installation and uninstallation,
+- 64-bit Windows PowerShell 5.1 or a stable 64-bit PowerShell installation from version 7 onward
+  that is available to all users,
 - the installer or fully extracted ZIP package from an xucRun release,
 - administrator rights.
 
-Other PowerShell versions are not a substitute.
+For signing and installation, the installer supports 64-bit Windows PowerShell 5.1 and stable
+64-bit PowerShell installations from version 7 onward that are available to all users.
+PowerShell installations for all users are also recognized in non-default locations. Merely
+copied, portable, and preview versions are not offered, nor are installations set up for a single
+user account only. This usually also applies to PowerShell installed from the Microsoft Store.
+Before selection, the installer checks path protection, Microsoft signature, 64-bit architecture,
+and version. It checks the selected installation for the required cmdlets before continuing.
 
 ## Release package
 
@@ -57,11 +64,23 @@ The recommended installation method is to double-click:
 xucRun-Installer-<Version>-x64.exe
 ```
 
-Windows User Account Control requests the required administrator rights. The application language
-and machine PATH behavior can then be selected. Every installation and update requires users to
-agree to the license terms and confirm that they understand the security information.
-The installer provides the license text, notices, and the README's status and security notices
-offline on separate tabs. A link opens the README.
+Windows User Account Control requests the required administrator rights. If several PowerShell
+installations are available, the installer first asks which one to use; if only one is available,
+it is used automatically.
+
+![PowerShell selection when multiple installations are available](images/powershell-selection.png)
+
+The selected PowerShell then starts the installation interface, performs signing and installation,
+and is recorded for later uninstallation. The interface lets you select the application language
+and machine PATH behavior.
+
+![Graphical xucRun installer](images/installer.png)
+
+Every installation and update requires users to agree to the license terms and confirm that they
+understand the security information.
+
+Separate tabs provide offline access to the license, legal notices, and the README information
+about project status and security. A link opens the README.
 
 The interface also shows whether Windows UAC is enabled system-wide and whether Admin Approval
 Mode is enabled for the built-in `Administrator` account. If either setting is disabled or cannot
@@ -123,15 +142,18 @@ program files individually.
 
 ## Manual installation
 
-The scripts support installation and signing without the graphical interface. Start Windows
-PowerShell 5.1 as an administrator in the package directory.
+The scripts support installation and signing without the graphical interface. In the package
+directory, start 64-bit Windows PowerShell 5.1 or a stable 64-bit PowerShell installation from
+version 7 onward that is available to all users as an administrator. The following commands
+determine the full path of that running PowerShell instead of assuming Windows PowerShell 5.1.
 
 ### Local package signing
 
 For manual installation, run local signing separately:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass `
+$powerShell = (Get-Process -Id $PID).Path
+& $powerShell -NoProfile -ExecutionPolicy Bypass `
   -File .\UserCodeSigning\Sign-xucRunPackage.ps1 `
   -PackageDirectory .
 ```
@@ -146,7 +168,8 @@ and the versioned graphical installer when present and updates `SHA256SUMS.json`
 German with a machine PATH entry:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass `
+$powerShell = (Get-Process -Id $PID).Path
+& $powerShell -NoProfile -ExecutionPolicy Bypass `
   -File .\Install-xucRun.ps1 `
   -PackageDirectory . `
   -Language de `
@@ -181,6 +204,14 @@ xucRun certificate is reused. For manual installation, run local package signing
 use the same installation command. Reinstalling the same version does not create duplicate PATH
 entries.
 
+Updating the same PowerShell at its unchanged installation location normally requires no action.
+A PowerShell installed as an MSIX package, however, receives a new installation location with
+every update and must then be treated like a moved installation. Before removing the previously
+selected PowerShell installation or moving it to another installation location, run the matching
+graphical xucRun installer again and select another available PowerShell installation. If it was
+already removed or moved, the same installer run repairs the recorded path and uninstall command.
+At least one supported PowerShell installation must be available.
+
 When reinstalling the same xucRun version, the separately installed optional
 [xucRun Tray add-on](https://github.com/HT64/xucRun-Tray/blob/main/docs/en/INSTALLATION.md) can
 remain installed if its registered
@@ -196,11 +227,14 @@ stopped or disabled remains stopped or disabled.
 
 ## Uninstall
 
-Uninstalling through **Installed apps** also requires Windows PowerShell 5.1.
+Uninstalling through **Installed apps** uses the PowerShell installation selected during
+installation. If it is no longer available, update the stored selection by running the matching
+installer again before uninstalling.
 Alternatively, run the installed script directly:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass `
+$powerShell = (Get-Process -Id $PID).Path
+& $powerShell -NoProfile -ExecutionPolicy Bypass `
   -File 'C:\Program Files\xucRun\Install-xucRun.ps1' `
   -Uninstall
 ```

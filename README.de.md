@@ -74,12 +74,10 @@ Vertrauen zwischen den installierten xucRun-Komponenten her. xucRun ist nicht po
 Installation richtet einen Windows-Dienst, geschützte Zugriffsrechte und ein rechnerlokales
 Zertifikat für das Vertrauen zwischen den Komponenten ein.
 
-![Grafischer xucRun-Installer](docs/de/images/installer.png)
-
-Für die Installation und Deinstallation ist Windows PowerShell 5.1 erforderlich. Andere
-PowerShell-Versionen sind kein Ersatz.
-Die [Installationsanleitung](docs/de/INSTALLATION.md) beschreibt Paketprüfung, Voraussetzungen,
-grafische und skriptbasierte Installation, Aktualisierung, Tray-Kompatibilität und Deinstallation.
+Die [Installationsanleitung](docs/de/INSTALLATION.md) beschreibt den empfohlenen grafischen
+Installer, die unterstützte skriptbasierte Alternative, geeignete PowerShell-Installationen und
+deren Auswahl sowie Paketprüfung, Voraussetzungen, Aktualisierung, Tray-Kompatibilität und
+Deinstallation.
 
 ## Erster Start
 
@@ -274,8 +272,8 @@ dies nicht bereits aus anderen Gründen geschehen ist. Weitere Details dazu find
 > privilegierte Malware oder ein kompromittiertes System kann es keinen vollständigen Schutz
 > bieten.
 >
-> Dies gilt zwar für nahezu jede Software, muss bei Werkzeugen zur Rechteerhöhung jedoch aus einem
-> weiteren Grund beachtet werden: Schadsoftware mit eingeschränkten Rechten könnte versuchen, ein
+> Dies gilt zwar für nahezu jede Software, ist bei Werkzeugen zur Rechteerhöhung jedoch aus einem
+> weiteren Grund zu beachten: Schadsoftware mit eingeschränkten Rechten könnte versuchen, ein
 > solches Werkzeug als Sprungbrett zu höheren Rechten zu nutzen. Bei xucRun könnte sie dazu einen
 > Start anstoßen, der zu einer
 > noch gültigen Freigabe passt. Oder sie könnte einen vorgesehenen Aufruf manipulieren, wenn sie
@@ -295,18 +293,21 @@ dies nicht bereits aus anderen Gründen geschehen ist. Weitere Details dazu find
 >
 > Setzen Sie xucRun nur auf vertrauenswürdigen, selbst verwalteten Systemen ohne erhöhten
 > Schutzbedarf ein. Verwenden Sie für xucRun-Aufrufe nur vertrauenswürdige Anwendungen, Skripte,
-> Verknüpfungen und Konfigurationsdateien. Schützen Sie diese vor unbefugten Änderungen. Wählen Sie
-> Umfang und Dauer wiederverwendbarer Freigaben passend zu Ihrem Anwendungsfall: Längere und weiter
-> gefasste Freigaben können den Bedienkomfort erhöhen, während kürzere und enger gefasste Freigaben
-> die Möglichkeiten einer unerwünschten oder missbräuchlichen Wiederverwendung stärker begrenzen
-> und dafür häufiger eine erneute Freigabeentscheidung erfordern. Die Wahl des Zielkontos ergibt
-> sich aus der für den Start benötigten Benutzeridentität und den erforderlichen Rechten. Stellen
-> Sie sicher, dass Sie die Auswirkungen der gewählten Benutzeridentität und Rechte verstehen,
+> Verknüpfungen und Konfigurationsdateien. Schützen Sie diese vor unbefugten Änderungen. Wenn Sie
+> xucRun nur zeitweise benötigen, können Sie den Broker außerhalb dieser Nutzungszeiten
+> deaktivieren. Die erneute Aktivierung erfordert Windows-UAC und bei Verwendung eines
+> Standardkontos die Anmeldedaten eines Administratorkontos. Wählen Sie Umfang und Dauer
+> wiederverwendbarer Freigaben passend zu Ihrem Anwendungsfall: Längere und weiter gefasste
+> Freigaben können den Bedienkomfort erhöhen, während kürzere und enger gefasste Freigaben die
+> Möglichkeiten einer unerwünschten oder missbräuchlichen Wiederverwendung stärker begrenzen und
+> dafür häufiger eine erneute Freigabeentscheidung erfordern. Die Wahl des Zielkontos ergibt sich
+> aus der für den Start benötigten Benutzeridentität und den erforderlichen Rechten. Stellen Sie
+> sicher, dass Sie die Auswirkungen der gewählten Benutzeridentität und Rechte verstehen,
 > insbesondere bei der Wahl eines höher privilegierten Zielkontos.
 
-Das vollständige [Sicherheitsmodell](docs/de/SECURITY_MODEL.md) erläutert, wie xucRun Aufrufe
-prüft, Freigaben durchsetzt und Anmeldedaten schützt. Es beschreibt auch die Grenzen dieser
-Schutzmechanismen.
+Die [Befehlsreferenz](docs/de/REFERENCE.md) beschreibt die Bedienung zum Deaktivieren und erneuten
+Aktivieren des Brokers. Das vollständige [Sicherheitsmodell](docs/de/SECURITY_MODEL.md) erläutert
+die Prüfungen, Schutzmaßnahmen und verbleibenden Grenzen.
 
 ## Optionales Tray
 
