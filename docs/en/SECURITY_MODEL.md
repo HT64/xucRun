@@ -100,16 +100,16 @@ privilege management, or systems requiring an elevated level of protection.
 > provide complete protection against reading or misuse by sufficiently privileged malware or a
 > compromised system.
 >
-> Although this limitation applies to almost any software, it is particularly important to
-> highlight for privilege-elevation tools.
-> Even malware running with standard user privileges could try to use xucRun as a stepping stone
-> to higher privileges. It would not have to read a stored password: it could initiate a launch
-> that uses stored credentials and matches an active approval. Alternatively, it could manipulate
+> Although this applies to almost any software, privilege-elevation tools require an additional
+> consideration: malware running with limited privileges could try to use such a tool as a
+> stepping stone to higher privileges. For xucRun, it could initiate a launch that uses stored
+> credentials and matches an active approval. Alternatively, it could manipulate
 > an intended invocation if it could influence its parameters, or affect its behavior through modifiable
-> scripts, configuration files, or other data used by the launched application. Whether the
-> approval also covers the tampered invocation depends on the scope you chose when granting it.
-> Any required Windows UAC confirmation still applies, but even an expected prompt does not
-> establish that the invocation parameters are unchanged.
+> scripts, configuration files, or other data used by the launched application. Whether xucRun
+> displays deviations from a stored approval and requires a new approval for a tampered invocation
+> depends, among other things, on the scope the user chose for the existing approval.
+> Any Windows UAC confirmation required before execution remains independent of that decision, but
+> does not by itself establish that the invocation is unchanged.
 >
 > Like any service running with system privileges, the xucRun broker operating in the background
 > represents a local attack surface.
@@ -120,12 +120,16 @@ privilege management, or systems requiring an elevated level of protection.
 > Use xucRun only on trusted, self-managed systems that do not require an elevated level of
 > protection. Use only trusted scripts, shortcuts, scheduled tasks, and configuration files for
 > xucRun invocations and protect them against unauthorized changes. Choose the scope and duration
-> of reusable approvals to suit your use case and your preferred balance between convenience and
-> narrow scope. The choice of target account follows from the user identity and privileges required
-> for the launch. In keeping with the principle of least privilege, do not use a more highly
-> privileged account when its additional privileges are not needed for the intended launch. The
+> of reusable approvals to suit your use case: Longer-lasting and more broadly scoped approvals can
+> improve convenience, while shorter and more narrowly scoped approvals more tightly limit the
+> opportunities for unwanted or malicious reuse and therefore require a new approval decision more
+> often. The
 > [limits of an approval](#limits-of-an-approval) explain which changes the binding covers and
 > which it does not.
+>
+> The choice of target account follows from the user identity and privileges required for the
+> launch. Make sure you understand the implications of the selected user identity and privileges,
+> especially when choosing a more highly privileged target account.
 
 ## Approvals and Windows UAC
 
@@ -423,8 +427,8 @@ not receive the password in this workflow either.
 
 The broker is configured as a demand-start Windows service and is not started for status queries
 alone. After actual use, it remains active until it is explicitly stopped, Windows shuts down, or
-the service fails. While idle, it keeps no stored passwords in clear text. The broker can be
-explicitly stopped or disabled; re-enabling it requires Windows UAC.
+the service fails. While idle, it keeps no stored passwords in clear text. After confirmation, the
+broker can be disabled and stopped for all users. Re-enabling it requires Windows UAC.
 
 Taken together, these measures reduce the attack surface, make manipulation of the service more
 difficult, and limit the consequences of a compromised normal user process. They cannot

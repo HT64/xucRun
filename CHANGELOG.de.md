@@ -9,6 +9,70 @@ aufgeführt.
 Die Versionskennzeichnung `0.x.x.x` ist keine Qualitätsbewertung. Sie wird beibehalten, bis mehr
 praktische Erfahrungen und Rückmeldungen aus anderen Benutzerumgebungen vorliegen.
 
+## [0.9.2.0] - 2026-12-04
+
+### Hinzugefügt
+
+- `xucrun /disable-service` deaktiviert und beendet den Brokerdienst nach Bestätigung für alle
+  Benutzer. Der Befehl erfordert keine Administratorrechte. Solange der Dienst deaktiviert ist,
+  kann xucRun keine Anwendungen starten.
+- Der Installer unterstützt neben der 64-Bit-Fassung von Windows PowerShell 5.1 jetzt auch
+  stabile 64-Bit-PowerShell-Installationen ab Version 7, die für alle Benutzer installiert sind.
+  Sind mehrere PowerShell-Installationen verfügbar, fragt er, welche verwendet werden soll. Ist
+  nur eine verfügbar, verwendet er sie automatisch.
+- Der Installer zeigt an, ob Windows-UAC systemweit aktiviert ist und ob der
+  Administratorbestätigungsmodus für das integrierte Konto `Administrator` aktiviert ist. Bei
+  Bedarf führt ein Link zur zugehörigen Erklärung im Sicherheitsmodell. Der Installer verändert
+  diese Windows-Einstellungen nicht.
+- Im Installer kann für die Programmsprache jetzt **Automatisch** gewählt werden. Diese
+  Voreinstellung folgt der Windows-Anzeigesprache des jeweiligen Benutzers.
+
+### Geändert
+
+- Die bei der Installation verwendete PowerShell-Installation wird gespeichert und für die
+  spätere Deinstallation verwendet. Bevor sie entfernt oder an einen anderen Installationsort
+  verschoben wird, ist der Installer erneut auszuführen und eine andere PowerShell-Installation
+  zu wählen. Wurde sie bereits entfernt oder verschoben, repariert ein erneuter Lauf des
+  Installers die gespeicherte Auswahl.
+- Der Parameter `/enable-broker` wurde durch `/enable-service` ersetzt. Der bisherige Parameter wird
+  nicht mehr unterstützt. Der Befehl fordert die erforderliche Windows-UAC-Bestätigung jetzt selbst
+  an und muss nicht mehr aus einer erhöht gestarteten Konsole aufgerufen werden. Die Hilfe führt
+  `/disable-service` und `/enable-service` auf.
+- Bei einer vorhandenen Installation zeigt der Installer zusätzlich die bei der letzten
+  Installation verwendete PowerShell an. Die Registerkarte **Ablauf und Deinstallation**
+  erläutert das Vorgehen bei einem Wechsel der PowerShell-Installation.
+- Skriptbasierte Installation, lokale Paketsignierung und manuelle Entfernung lassen sich
+  ebenfalls mit PowerShell ab Version 7 ausführen. Die Befehlsbeispiele der Installationsanleitung
+  setzen Windows PowerShell 5.1 nicht mehr fest voraus.
+- Die Sicherheitshinweise in README, Sicherheitsmodell und Installer wurden präzisiert. Sie
+  erläutern jetzt unter anderem, dass der Dienst außerhalb der Nutzungszeiten deaktiviert werden
+  kann und wie Umfang und Dauer wiederverwendbarer Freigaben Bedienkomfort und Begrenzung
+  beeinflussen.
+
+### Behoben
+
+- Freigaben mit sehr langen Pfaden konnten bisher angenommen werden, obwohl sie sich anschließend
+  nicht speichern ließen. xucRun lehnt Einträge, die die Größenbegrenzung des
+  Windows-Anmeldeinformationsspeichers überschreiten würden, jetzt einheitlich vor dem Speichern
+  ab. Bereits gespeicherte Freigaben oberhalb dieser Grenze werden entfernt und müssen bei Bedarf
+  neu erteilt werden.
+
+### Sicherheit
+
+- Vor der Verwendung einer PowerShell-Installation prüfen Installer und Installationsskripte
+  deren Pfadschutz, Microsoft-Signatur, 64-Bit-Architektur und Version. Lediglich kopierte,
+  portable und Preview-Versionen werden nicht angeboten, ebenso wenig Installationen, die nur für
+  ein einzelnes Benutzerkonto eingerichtet sind. Das betrifft in der Regel auch eine über den
+  Microsoft Store installierte PowerShell.
+- Die Deinstallation über die Windows-Einstellungen startet die gespeicherte
+  PowerShell-Installation über ihren vollständigen Pfad, statt nach dem Programmnamen zu suchen.
+- Der Installer lädt Systembibliotheken ausschließlich aus dem Windows-Systemverzeichnis und
+  nicht aus dem Ordner, aus dem er gestartet wird.
+- Die mit Administratorrechten laufenden Installationsskripte laden PowerShell-Module nur noch
+  aus den Verzeichnissen der verwendeten PowerShell und des Systems.
+- `xucRun.exe` wird jetzt mit denselben zusätzlichen Schutzoptionen des Compilers erstellt wie
+  die übrigen Programmdateien.
+
 ## [0.9.1.10] - 2026-11-29
 
 Diese Wartungsversion erläutert ausschließlich die bereits dokumentierten Sicherheitshinweise
@@ -271,6 +335,7 @@ mehr verwendet werden.
   Der grafische Installer prüft diese Voraussetzung und bietet bei Bedarf den offiziellen
   Microsoft-Download an.
 
+[0.9.2.0]: https://github.com/HT64/xucRun/releases/tag/v0.9.2.0
 [0.9.1.10]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.10
 [0.9.1.9]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.9
 [0.9.1.8]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.8

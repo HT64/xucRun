@@ -16,6 +16,8 @@ namespace xucrun::broker_store
 	// DPAPI-NG rule under which the broker protects all persistent data. Only the
 	// protecting principal can produce a blob that it can decrypt under this rule.
 	inline constexpr wchar_t ProtectionDescriptorRule[] = L"LOCAL=user";
+	// Reserves space for DPAPI-NG metadata within the 2560-byte Credential Manager blob.
+	inline constexpr std::size_t MaximumSecretSize = 2048;
 
 	std::recursive_mutex& TransactionMutex();
 	struct AccessContextInspection

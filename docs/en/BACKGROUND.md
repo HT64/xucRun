@@ -32,16 +32,24 @@ and narrow scope for their specific use case and understand the
 effect of their selection. This led, among other things, to the
 [differentiated approval dialog with selectable duration and scope](SECURITY_MODEL.md#approval-dialog-duration-and-scope).
 
-Because xucRun processes stored credentials and uses a privileged service, preparing it for
-other users also meant clearly documenting its security objectives, safeguards, and remaining
-limitations.
+Because xucRun processes stored credentials and uses a privileged service, its security-relevant
+characteristics and limitations are documented deliberately and in detail. This level of detail
+should not be understood as a claim that xucRun is less secure than tools with less detailed
+documentation. Nor does it provide any assurance that all risks have been identified or
+eliminated.
 
 AI-assisted development tools made it possible for me as a sole developer to take xucRun beyond my
-own use case and develop it to the point where I could publish it for other users. Thanks to AI
-assistance, xucRun has now reached what I consider a high standard of usability, security, and
-documentation, even compared with similar open-source projects.
+own use case and develop it to the point where I could publish it for other users. All requirements
+and concepts, including their detailed design, were developed, specified, and reviewed by me. This
+applies to the specific functionality and how it is tailored to the intended use cases; the
+software architecture, including the component structure, interfaces, and Windows system
+integration; program invocations, parameters, user guidance, and dialog design; security
+requirements, safeguards, and underlying trade-offs; test requirements and the execution of
+automated and manual tests; and the structure and content of the documentation. Overall, AI
+assistance has significantly improved xucRun and helped it reach what I consider a high standard of
+usability, security, documentation, and transparency.
 
-xucRun may not be a tool the world has been waiting for, but this combination of features
+xucRun may not be a tool the world has been waiting for, but the combination of its features
 addresses some very specific use cases.
 
 I develop xucRun as a public open-source project without commercial intent and would be glad

@@ -9,11 +9,19 @@ Approach: Walks through package verification, installer choices, and post-instal
 ## Voraussetzungen
 
 - ein x64-Windows-System,
-- Windows PowerShell 5.1 für die Installation und Deinstallation,
+- die 64-Bit-Fassung von Windows PowerShell 5.1 oder eine stabile 64-Bit-PowerShell ab Version 7,
+  die für alle Benutzer installiert ist,
 - der Installer oder das vollständig entpackte ZIP-Paket aus einem xucRun-Release,
 - Administratorrechte.
 
-Andere PowerShell-Versionen sind kein Ersatz.
+Für Signierung und Installation unterstützt der Installer die 64-Bit-Fassung von Windows
+PowerShell 5.1 sowie stabile 64-Bit-PowerShell-Installationen ab Version 7, die für alle Benutzer
+installiert sind. Für alle Benutzer eingerichtete PowerShell-Installationen werden auch an
+abweichenden Speicherorten erkannt. Lediglich kopierte, portable und Preview-Versionen werden
+nicht angeboten, ebenso wenig Installationen, die nur für ein einzelnes Benutzerkonto eingerichtet
+sind. Das betrifft in der Regel auch eine über den Microsoft Store installierte PowerShell. Vor
+der Auswahl prüft der Installer Pfadschutz, Microsoft-Signatur, 64-Bit-Architektur und Version.
+Die erforderlichen Cmdlets der ausgewählten Installation prüft er, bevor er fortfährt.
 
 ## Releasepaket
 
@@ -57,12 +65,28 @@ Der empfohlene Installationsweg ist ein Doppelklick auf:
 xucRun-Installer-<Version>-x64.exe
 ```
 
-Die Windows-Benutzerkontensteuerung fordert die erforderlichen Administratorrechte an. Danach
-können Programmsprache und Maschinen-PATH ausgewählt werden. Bei jeder Installation und
-Aktualisierung müssen die Benutzer den Lizenzbedingungen zustimmen und bestätigen, dass sie die
-Sicherheitshinweise verstanden haben. Lizenztext, Hinweise sowie der Statushinweis
-und die Sicherheitshinweise der README sind auf getrennten Laschen auch offline verfügbar. Ein
-Link führt zur README.
+Die Windows-Benutzerkontensteuerung fordert die erforderlichen Administratorrechte an. Sind mehrere
+PowerShell-Installationen verfügbar, fragt der Installer zuerst, welche verwendet werden soll; ist
+nur eine verfügbar, verwendet er sie automatisch.
+
+![PowerShell-Auswahl bei mehreren verfügbaren Installationen](images/powershell-selection.png)
+
+Die ausgewählte PowerShell startet anschließend die Installationsoberfläche, führt Signierung und
+Installation aus und wird für die spätere Deinstallation festgehalten. In der Oberfläche können
+Programmsprache und Maschinen-PATH ausgewählt werden.
+
+![Grafischer xucRun-Installer](images/installer.png)
+
+Bei jeder Installation und Aktualisierung müssen die Benutzer den Lizenzbedingungen zustimmen und
+bestätigen, dass sie die Sicherheitsinformationen verstanden haben. Lizenztext, rechtliche
+Hinweise sowie die Informationen der README zu Projektstatus und Sicherheit stehen auf getrennten
+Registerkarten auch offline zur Verfügung. Ein Link öffnet die README.
+
+Die Oberfläche zeigt außerdem an, ob Windows-UAC systemweit aktiviert ist und ob der
+Administratorbestätigungsmodus für das integrierte Konto `Administrator` aktiviert ist. Ist eine
+der beiden Einstellungen deaktiviert oder nicht ermittelbar, führt ein zusätzlicher Link zur
+zugehörigen Erklärung im Sicherheitsmodell. Der Installer verändert diese Windows-Einstellungen
+nicht.
 
 Bei einer vorhandenen Installation zeigt die Oberfläche deren registrierte Version und den
 Zeitpunkt der Installation beziehungsweise letzten Aktualisierung an.
@@ -123,15 +147,19 @@ PowerShell-Skripten, nicht das einzelne Kopieren der Programmdateien.
 
 ## Manuelle Installation
 
-Die Skripte ermöglichen Installation und Signierung ohne grafische Oberfläche. Dazu wird Windows
-PowerShell 5.1 als Administrator im Paketverzeichnis gestartet.
+Die Skripte ermöglichen Installation und Signierung ohne grafische Oberfläche. Dazu wird im
+Paketverzeichnis die 64-Bit-Fassung von Windows PowerShell 5.1 oder eine stabile
+64-Bit-PowerShell ab Version 7, die für alle Benutzer installiert ist, als Administrator
+gestartet. Die folgenden Befehle ermitteln den vollständigen Pfad dieser laufenden PowerShell,
+anstatt Windows PowerShell 5.1 fest vorauszusetzen.
 
 ### Lokale Paketsignierung
 
 Für den manuellen Installationsweg wird die lokale Signierung separat gestartet:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass `
+$powerShell = (Get-Process -Id $PID).Path
+& $powerShell -NoProfile -ExecutionPolicy Bypass `
   -File .\UserCodeSigning\Sign-xucRunPackage.ps1 `
   -PackageDirectory .
 ```
@@ -147,7 +175,8 @@ grafischen Installer und aktualisiert `SHA256SUMS.json`.
 Deutsch mit Maschinen-PATH:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass `
+$powerShell = (Get-Process -Id $PID).Path
+& $powerShell -NoProfile -ExecutionPolicy Bypass `
   -File .\Install-xucRun.ps1 `
   -PackageDirectory . `
   -Language de `
@@ -183,6 +212,15 @@ wird das vorhandene gültige lokale xucRun-Zertifikat wiederverwendet. Beim manu
 zuerst die lokale Paketsignierung und danach derselbe Installationsbefehl ausgeführt werden. Auch
 eine erneute Installation derselben Version erzeugt keine doppelten PATH-Einträge.
 
+Eine Aktualisierung derselben PowerShell am unveränderten Installationsort erfordert normalerweise
+keine Anpassung. Eine als MSIX-Paket installierte PowerShell erhält dagegen mit jedem Update einen
+neuen Installationsort und ist danach wie eine verschobene Installation zu behandeln. Bevor die
+zuvor gewählte PowerShell-Installation entfernt oder an einen anderen Installationsort verschoben
+wird, wird der passende grafische xucRun-Installer erneut gestartet und eine andere verfügbare
+PowerShell-Installation gewählt. Wurde sie bereits entfernt oder verschoben, repariert derselbe
+Installerlauf den gespeicherten Pfad und den Deinstallationsbefehl. Mindestens eine unterstützte
+PowerShell-Installation muss verfügbar sein.
+
 Bei einer erneuten Installation derselben xucRun-Version kann das separat installierte optionale
 [xucRun-Tray-Add-on](https://github.com/HT64/xucRun-Tray/blob/main/docs/de/INSTALLATION.md)
 installiert bleiben, wenn seine
@@ -199,11 +237,14 @@ zuvor gestoppter oder deaktivierter Brokerdienst bleibt gestoppt beziehungsweise
 
 ## Deinstallieren
 
-Auch die Deinstallation über **Installierte Apps** benötigt Windows PowerShell 5.1.
+Die Deinstallation über **Installierte Apps** verwendet die bei der Installation gewählte
+PowerShell-Installation. Ist sie nicht mehr verfügbar, muss vor der Deinstallation die gespeicherte
+Auswahl durch erneutes Ausführen des passenden Installers aktualisiert werden.
 Alternativ können Sie das installierte Skript direkt aufrufen:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass `
+$powerShell = (Get-Process -Id $PID).Path
+& $powerShell -NoProfile -ExecutionPolicy Bypass `
   -File 'C:\Program Files\xucRun\Install-xucRun.ps1' `
   -Uninstall
 ```

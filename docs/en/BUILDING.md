@@ -12,7 +12,8 @@ Approach: Lists prerequisites and reproducible Visual Studio and command-line bu
 - Visual Studio 2022 or Build Tools 2022 with MSBuild and the Desktop C++ toolchain,
 - a Windows 10 SDK,
 - a compiler with C++20 support,
-- Windows PowerShell 5.1 for package, signing, and installation scripts.
+- 64-bit Windows PowerShell 5.1 or a stable 64-bit PowerShell installation from version 7 onward
+  that is available to all users for package, signing, and installation scripts.
 
 The projects use the available default MSVC toolset. Only the `Debug` and `Release` x64
 configurations are supported.

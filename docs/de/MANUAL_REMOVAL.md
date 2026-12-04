@@ -33,9 +33,10 @@ das gemeinsame Windows-Anwendungsprotokoll, nur um vorhandene xucRun-Ereignisse 
 
 ## Verfahren zur manuellen Entfernung
 
-Starten Sie eine 64-Bit-Windows-PowerShell 5.1 als Administrator und führen Sie darin die
-folgenden Schritte vollständig in der angegebenen Reihenfolge aus. Ermitteln Sie in diesem Fenster
-zuerst die vertrauenswürdigen Windows-Verzeichnisse über die Windows-APIs statt über geerbte
+Starten Sie die 64-Bit-Fassung von Windows PowerShell 5.1 oder eine stabile, für alle Benutzer
+installierte PowerShell ab Version 7 als Administrator und führen Sie darin die folgenden Schritte
+vollständig in der angegebenen Reihenfolge aus. Ermitteln Sie in diesem Fenster zuerst die
+vertrauenswürdigen Windows-Verzeichnisse über die Windows-APIs statt über geerbte
 Umgebungsvariablen:
 
 ```powershell
@@ -173,7 +174,7 @@ Bestätigen Sie die Löschung. Der Befehl löscht Anmeldeinformationen, Freigabe
 Authentizitätsmarker und Metadaten zu Anmeldeinformationen für alle Windows-Benutzer und stoppt den
 Broker.
 
-Ist der Broker deaktiviert, führen Sie zuerst `xucRun.exe /enable-broker` aus und wiederholen
+Ist der Broker deaktiviert, führen Sie zuerst `xucRun.exe /enable-service` aus und wiederholen
 anschließend `/clear-all`. Fehlen Programmdateien oder Dienst, ersetzen Sie diesen Schritt nicht
 durch direkte Eingriffe in die Anmeldeinformationsverwaltung. Installieren Sie dieselbe
 vertrauenswürdige xucRun-Version erneut und verwenden Sie danach `/clear-all` oder die normale

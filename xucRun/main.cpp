@@ -133,7 +133,13 @@
 //    approval and individual target-program approvals.
 //
 //
-// 7. /clear-all
+// 7. /disable-service and /enable-service
+//    /disable-service confirms, then disables and stops the broker for all users.
+//    /enable-service requests UAC when needed, restores demand start, and starts
+//    the broker.
+//
+//
+// 8. /clear-all
 //    After administrative confirmation, deletes all xucRun credentials and
 //    approvals from every Windows user profile on this computer, then stops
 //    the broker service.
@@ -142,7 +148,7 @@
 //      xucRun.exe /clear-all
 //
 
-// 8. /audit
+// 9. /audit
 //    Audits the running client, installed Core files, signatures, certificate,
 //    broker policy and ACLs, configuration, and an optional Tray installation.
 //    The result and detailed findings use the same text output path as /help,
@@ -152,7 +158,7 @@
 //      xucRun.exe /audit
 //
 //
-// 9. /help, --help, /?
+// 10. /help, --help, /?
 //    Displays this help.
 //
 //    Usage:
@@ -160,7 +166,7 @@
 //      xucRun.exe /?
 //
 //
-// 10. /internal-elevate [/internal-elevated] [/internal-hidden|/internal-hidden-monitor]
+// 11. /internal-elevate [/internal-elevated] [/internal-hidden|/internal-hidden-monitor]
 //     /internal-broker-result:<Handle> /internal-broker-ack:<Handle>
 //                      [/workdir "<Directory>"] <Program> [Parameters...]
 //    INTERNAL SWITCH - Not for manual use!
@@ -511,8 +517,9 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
 		processMode = L"language change helper";
 	else if (initialArgument.starts_with(L"/internal-broker-"))
 		processMode = L"internal broker test";
-	else if (initialArgument == L"/enable-broker")
-		processMode = L"broker enable command";
+	else if (initialArgument == L"/enable-service" ||
+		initialArgument == L"/disable-service")
+		processMode = L"broker service control command";
 	else if (initialArgument == L"/help" || initialArgument == L"--help" ||
 		initialArgument == L"/?")
 		processMode = L"help command";
@@ -541,21 +548,22 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
 		processMode = L"TrustedInstaller launch";
 	writeModeStart(processMode);
 
-	if (argc == 2 && _wcsicmp(argv[1], L"/enable-broker") == 0)
+	if (initialArgument == L"/enable-service" ||
+		initialArgument == L"/disable-service")
 	{
+		if (argc != 2)
+		{
+			ReportError(xucrun::localization::GetText(
+				xucrun::localization::TextId::ServiceControlArgumentsInvalid),
+				L"A broker service control command was specified with additional arguments.");
+			LocalFree(argv);
+			return 1;
+		}
+		const int result = initialArgument == L"/enable-service"
+			? xucrun::broker_status::RunEnableBrokerServiceCommand()
+			: xucrun::broker_status::RunDisableBrokerServiceCommand();
 		LocalFree(argv);
-		DWORD error = NO_ERROR;
-		if (xucrun::broker_status::EnableBrokerService(error))
-			return 0;
-		const std::wstring details = error == NO_ERROR
-			? xucrun::localization::GetText(xucrun::localization::TextId::CauseUnknown)
-			: xucrun::localization::Format(xucrun::localization::TextId::ErrorCode,
-				{ FormatWindowsError(error) });
-		ReportError(xucrun::localization::Format(
-			xucrun::localization::TextId::BrokerStartFailed, { details }),
-			L"Enabling the broker service failed. Windows error: " +
-				std::to_wstring(error));
-		return 1;
+		return result;
 	}
 	bool hiddenLaunch = false;
 	bool monitorHiddenLaunch = false;

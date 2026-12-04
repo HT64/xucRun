@@ -15,7 +15,20 @@ disabled until license and security information are acknowledged, and during
 installation or when the certificate is ambiguous. Finally it checks that the machine
 installer remains authoritative for Tray compatibility during both graphical and manual
 installation, while the graphical installer disables installation for an incompatible Tray
-before runtime installation or package signing. Finally it checks that the machine
+before runtime installation or package signing. It verifies that automatic application
+language is selected by default, remains separate from the effective installer UI language,
+and is passed to the machine installer, while explicit German and English choices update both.
+It exercises installed-product detection with legacy registry data that lacks
+the newer installation-location and PowerShell-host values.
+With mocked package queries it verifies that the machine installer and the package signer
+accept a PowerShell app package only when it is provisioned for all users, and that both
+accept the protected Windows PowerShell path but reject a host in a temporary directory.
+It verifies that the graphical installer reports the configured Windows UAC and built-in
+Administrator Admin Approval Mode policies without changing them and exposes contextual
+documentation whenever either state is disabled or unavailable.
+It also verifies that the graphical installer uses the packaged red approval icon for its
+elevated window while retaining the standard xucRun application icon as a visible header logo.
+Finally it checks that the machine
 installer embeds the Apache license and notice without additional selling
 restrictions, that the translated license-tab introduction matches the
 license declaration in each README and fits
@@ -52,7 +65,8 @@ documentation videos are validated through FILE_REGISTER.md because their
 formats cannot carry the structured metadata head; SVG graphics carry it as an
 XML comment. CHANGELOG.md and CHANGELOG.de.md are the
 only commentable files exempt from structured metadata heads. The test creates
-and removes an isolated temporary directory for legal-file migration; it
+and removes isolated temporary directories for legal-file migration and the
+PowerShell path check; it
 performs no installation, signing, network, service, registry, or certificate
 operation. Documentation, parser, parameter, and
 staging-contract violations are terminating errors and yield a nonzero host
@@ -300,8 +314,62 @@ $ast = [Management.Automation.Language.Parser]::ParseInput(
 if ($errors.Count -ne 0) {
     throw "PowerShell parser error: $($errors.Message -join '; ')"
 }
+$getInstalledProductStateFunction = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+    $node.Name -eq 'Get-InstalledProductState'
+}, $true)
+if (-not $getInstalledProductStateFunction) {
+    throw 'Installed-product state function was not found.'
+}
+& {
+    $uninstallPath =
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\xucRun'
+    $legacyKey = [pscustomobject]@{}
+    $legacyKey | Add-Member -MemberType ScriptMethod -Name GetValue -Value {
+        param($name, $defaultValue)
+        if ($name -eq 'DisplayVersion') {
+            return '0.9.1.10'
+        }
+        return $defaultValue
+    }
+    function Test-Path {
+        param([string]$LiteralPath, [string]$PathType)
+        if ([string]::IsNullOrWhiteSpace($LiteralPath)) {
+            throw 'Legacy installation detection passed an empty path.'
+        }
+        return $LiteralPath -eq $uninstallPath
+    }
+    function Get-Item {
+        param([string]$LiteralPath)
+        if ($LiteralPath -ne $uninstallPath) {
+            throw "Unexpected installed-product path: $LiteralPath"
+        }
+        return $legacyKey
+    }
+
+    . ([scriptblock]::Create(
+        $getInstalledProductStateFunction.Extent.Text))
+    $legacyState = Get-InstalledProductState
+    if ($legacyState.Version -ne '0.9.1.10' -or
+        $null -ne $legacyState.InstalledAt -or
+        -not [string]::IsNullOrWhiteSpace(
+            $legacyState.PowerShellDisplayName)) {
+        throw 'Legacy installed-product state was not handled safely.'
+    }
+}
 foreach ($contract in @(
-    '$script:language = Get-InitialInstallerLanguage',
+    '$script:initialInstallerLanguage = Get-InitialInstallerLanguage',
+    'Set-SelectedLanguage -SelectedLanguage ''auto''',
+    '@(''auto'', ''de'', ''en'')[',
+    '-Language'', $script:selectedLanguage',
+    '[Drawing.Icon]::ExtractAssociatedIcon($packageApprovalPath)',
+    '[Drawing.Icon]::ExtractAssociatedIcon($packageClientPath)',
+    '$form.Icon = $windowIcon',
+    '$logo.Image = $logoIcon.ToBitmap()',
+    '''EnableLUA''',
+    '''FilterAdministratorToken''',
+    '$uacDocumentationLink.Add_LinkClicked({',
     '$sessionUserSid\Control Panel\Desktop',
     '$sessionUserSid\Control Panel\International\User Profile',
     'PreferredUILanguages',
@@ -315,7 +383,15 @@ foreach ($contract in @(
     '$licenseTab.Controls.Add($licenseIntroduction)',
     '$licenseTab.Controls.Add($licenseDetails)',
     '$licenseIntroduction.Text = Get-Text -Key LicenseIntroduction',
-    '$readmeLink.Add_LinkClicked({'
+    '$readmeLink.Add_LinkClicked({',
+    'Eine Aktualisierung derselben PowerShell am',
+    'Updating the same PowerShell at its unchanged installation location',
+    'ein erneuter Installerlauf den Deinstallationseintrag',
+    'running the installer again repairs the uninstall entry',
+    'Bei der letzten Installation verwendete PowerShell',
+    'PowerShell used for the last installation',
+    'LicenseTab = ''Lizenzbedingungen''',
+    'LicenseTab = ''License terms'''
 )) {
     if (-not $guiSource.Contains($contract)) {
         throw "License and security acknowledgment contract is missing: $contract"
@@ -330,6 +406,30 @@ if (-not $textsAssignment) {
     throw 'Installer translations were not found.'
 }
 . ([scriptblock]::Create($textsAssignment.Extent.Text))
+$languageSelectionFunction = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+    $node.Name -eq 'Set-SelectedLanguage'
+}, $true)
+if (-not $languageSelectionFunction) {
+    throw 'Installer language selection logic was not found.'
+}
+& {
+    . ([scriptblock]::Create($languageSelectionFunction.Extent.Text))
+    $script:initialInstallerLanguage = 'de'
+    Set-SelectedLanguage -SelectedLanguage 'auto'
+    if ($script:selectedLanguage -ne 'auto' -or $script:language -ne 'de') {
+        throw 'Automatic language must retain the German effective installer language.'
+    }
+    Set-SelectedLanguage -SelectedLanguage 'en'
+    if ($script:selectedLanguage -ne 'en' -or $script:language -ne 'en') {
+        throw 'Explicit English must update the selection and installer UI language.'
+    }
+    Set-SelectedLanguage -SelectedLanguage 'de'
+    if ($script:selectedLanguage -ne 'de' -or $script:language -ne 'de') {
+        throw 'Explicit German must update the selection and installer UI language.'
+    }
+}
 $expectedAcknowledgments = @{
     de = 'Ich stimme den Lizenzbedingungen zu und habe die Sicherheitshinweise verstanden.'
     en = 'I agree to the license terms and understand the security information.'
@@ -486,11 +586,21 @@ if ($licenseText -notmatch '^\s*Apache License\r?\n\s*Version 2\.0, January 2004
 & {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
+    $windowIcon = [Drawing.SystemIcons]::Error
+    $logoIcon = [Drawing.SystemIcons]::Application
+    $script:initialInstallerLanguage = 'de'
     $script:language = 'de'
+    $script:selectedLanguage = 'auto'
     $script:statusKey = 'StatusReady'
     $script:statusArguments = @()
     $script:installInProgress = $false
     $script:certificateState = [pscustomobject]@{ Kind = 'New' }
+    $script:uacPolicyState = [pscustomobject]@{
+        Uac = 'Disabled'
+        UacError = ''
+        BuiltInAdministratorApproval = 'Disabled'
+        BuiltInAdministratorApprovalError = ''
+    }
     $installDirectory = 'C:\Program Files\xucRun'
     $programDataDirectory = 'C:\ProgramData'
     $installerLogDirectory = 'C:\ProgramData\xucRun\InstallerLogs'
@@ -510,6 +620,22 @@ if ($licenseText -notmatch '^\s*Apache License\r?\n\s*Version 2\.0, January 2004
         $null = $form.Handle
         $null = $tabs.Handle
         $null = $licenseTab.Handle
+        Update-Language
+        if (-not $form.Icon -or -not $logo.Image -or $logo.Parent -ne $form) {
+            throw 'Core installer must display the xucRun application icon in its header.'
+        }
+        if ($languageCombo.SelectedIndex -ne 0 -or
+            $languageCombo.Items.Count -ne 3 -or
+            $script:selectedLanguage -ne 'auto') {
+            throw 'Core installer must select automatic application language by default.'
+        }
+        if (-not [bool]$uacDocumentationLink.Tag) {
+            throw 'Disabled UAC must show contextual documentation.'
+        }
+        if ($uacStatus.ForeColor.ToArgb() -ne
+            [Drawing.Color]::Firebrick.ToArgb()) {
+            throw 'Disabled UAC must show a colored warning.'
+        }
         foreach ($language in @('de', 'en')) {
             $script:language = $language
             Update-Language
@@ -525,9 +651,35 @@ if ($licenseText -notmatch '^\s*Apache License\r?\n\s*Version 2\.0, January 2004
             if ($licenseDetails.Text -cne $expectedLicense) {
                 throw "Core installer license text changed in $language."
             }
+            if ($builtInAdministratorApprovalStatus.Text -cne
+                $texts[$language].BuiltInAdministratorApprovalDisabled) {
+                throw "Built-in Administrator policy text is incorrect in $language."
+            }
+            if ($uacGroup.Bottom -gt $certificateGroup.Top) {
+                throw "UAC settings overlap certificate details in $language."
+            }
+        }
+        $script:uacPolicyState.Uac = 'Enabled'
+        $script:uacPolicyState.BuiltInAdministratorApproval = 'Unavailable'
+        $script:uacPolicyState.BuiltInAdministratorApprovalError =
+            'FilterAdministratorToken test error'
+        Update-Language
+        if ($uacStatus.Text -cne $texts[$script:language].UacEnabled -or
+            $builtInAdministratorApprovalStatus.Text -cne (
+                $texts[$script:language].BuiltInAdministratorApprovalUnavailable -f
+                    $script:uacPolicyState.BuiltInAdministratorApprovalError) -or
+            -not [bool]$uacDocumentationLink.Tag) {
+            throw 'UAC policy states and errors must be displayed independently.'
+        }
+        $script:uacPolicyState.BuiltInAdministratorApproval = 'Enabled'
+        $script:uacPolicyState.BuiltInAdministratorApprovalError = ''
+        Update-Language
+        if ([bool]$uacDocumentationLink.Tag) {
+            throw 'UAC documentation must be hidden when both policy states are enabled.'
         }
     }
     finally {
+        $logo.Image.Dispose()
         $form.Dispose()
     }
 }
@@ -771,8 +923,13 @@ function Assert-StagingContract {
 
 # A staging directory must receive its access control list in the creation
 # call. Creating it first and restricting it afterwards lets other accounts
-# plant entries they continue to own.
-$createdProtected = '[void][IO.Directory]::CreateDirectory($Path, $acl)'
+# plant entries they continue to own. Windows PowerShell uses the .NET Framework
+# overload; the native call covers PowerShell 7, where that overload is missing.
+$createdProtected = @(
+    '[void][IO.Directory]::CreateDirectory($Path, $directorySecurity)',
+    '[XucRun.SecureDirectory]::Create($Path)',
+    'if (!CreateDirectory(path, ref attributes))',
+    '"O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"')
 $unprotectedPatterns = @(
     '$env:ProgramData',
     '$env:SystemRoot',
@@ -783,11 +940,10 @@ $unprotectedPatterns = @(
     'New-Item -ItemType Directory -Path $installerLogDirectory'
 )
 Assert-StagingContract -RelativePath 'Install-xucRun.ps1' `
-    -Required @(
-        $createdProtected,
+    -Required ($createdProtected + @(
         'Assert-ProtectedDirectory -Path $Path',
         'New-ProtectedDirectory -Path $stagedParent',
-        '$verifiedHashes[$file.RelativePath]') `
+        '$verifiedHashes[$file.RelativePath]')) `
     -Forbidden $unprotectedPatterns `
     -Ordered @(
         'New-ProtectedDirectory -Path $stagingDirectory',
@@ -796,10 +952,9 @@ Assert-StagingContract -RelativePath 'Install-xucRun.ps1' `
         'The installed files are not signed by the package signer.',
         "'start=', `$startMode")
 Assert-StagingContract -RelativePath 'UserCodeSigning\Sign-xucRunPackage.ps1' `
-    -Required @(
-        $createdProtected,
+    -Required ($createdProtected + @(
         'Assert-ProtectedDirectory -Path $Path',
-        'New-ProtectedDirectory -Path $stagedParent') `
+        'New-ProtectedDirectory -Path $stagedParent')) `
     -Forbidden $unprotectedPatterns `
     -Ordered @(
         'New-ProtectedDirectory -Path $stagingDirectory',
@@ -864,7 +1019,9 @@ foreach ($contract in @(
     'function Assert-TrayCompatibleWithCorePackage',
     'Assert-TrayCompatibleWithCorePackage `',
     '-ProductVersion $packageProductVersion `',
-    '-SignerSha256 $signerSha256'
+    '-SignerSha256 $signerSha256',
+    '$selectedLanguage = if ($Language) {',
+    "else {`r`n    'auto'`r`n}"
 )) {
     if (-not $machineSource.Contains($contract)) {
         throw "The manual installer Tray compatibility contract is missing: $contract"
@@ -877,6 +1034,84 @@ $trayCompatibilityIndex =
 if ($packageSignatureIndex -lt 0 -or
     $trayCompatibilityIndex -le $packageSignatureIndex) {
     throw 'The manual installer must check Tray compatibility after package signatures.'
+}
+foreach ($scriptName in @('Install-xucRun.ps1', 'UserCodeSigning\Sign-xucRunPackage.ps1')) {
+    $scriptTokens = $null
+    $scriptErrors = $null
+    $scriptAst = [Management.Automation.Language.Parser]::ParseFile(
+        (Join-Path $PSScriptRoot $scriptName), [ref]$scriptTokens, [ref]$scriptErrors)
+    $registeredHostPathsFunction = $scriptAst.Find({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq 'Get-RegisteredPowerShellHostPaths'
+    }, $true)
+    if (-not $registeredHostPathsFunction) {
+        throw "Registered PowerShell path function was not found in '$scriptName'."
+    }
+    & {
+        function Get-AppxPackage {
+            param([switch]$AllUsers, [string]$Name)
+            if ($Name -eq 'Microsoft.PowerShell') {
+                [pscustomobject]@{
+                    PackageFamilyName = 'Microsoft.PowerShell_8wekyb3d8bbwe'
+                    InstallLocation = 'C:\Test\SingleAccount'
+                }
+            }
+            elseif ($Name -eq 'Microsoft.PowerShell-LTS') {
+                [pscustomobject]@{
+                    PackageFamilyName = 'Microsoft.PowerShell-LTS_8wekyb3d8bbwe'
+                    InstallLocation = 'C:\Test\AllUsers'
+                }
+            }
+        }
+        function Get-AppxProvisionedPackage {
+            param([switch]$Online)
+            [pscustomobject]@{
+                PackageName = 'Microsoft.PowerShell-LTS_7.4.6.0_neutral_~_8wekyb3d8bbwe'
+            }
+        }
+
+        . ([scriptblock]::Create($registeredHostPathsFunction.Extent.Text))
+        $registeredHostPaths = @(Get-RegisteredPowerShellHostPaths)
+        if ($registeredHostPaths -notcontains 'C:\Test\AllUsers\pwsh.exe' -or
+            $registeredHostPaths -contains 'C:\Test\SingleAccount\pwsh.exe') {
+            throw "'$scriptName' must accept only PowerShell packages provisioned for all users."
+        }
+    }
+    $protectedHostPathFunction = $scriptAst.Find({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq 'Assert-ProtectedPowerShellHostPath'
+    }, $true)
+    if (-not $protectedHostPathFunction) {
+        throw "PowerShell path protection function was not found in '$scriptName'."
+    }
+    & {
+        . ([scriptblock]::Create($protectedHostPathFunction.Extent.Text))
+        Assert-ProtectedPowerShellHostPath -Path (Join-Path (
+            [Environment]::GetFolderPath([Environment+SpecialFolder]::System)
+        ) 'WindowsPowerShell\v1.0\powershell.exe')
+        $unprotectedDirectory = Join-Path ([IO.Path]::GetTempPath()) (
+            'xucRun-host-path-test-' + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $unprotectedDirectory | Out-Null
+        try {
+            $unprotectedHost = Join-Path $unprotectedDirectory 'pwsh.exe'
+            [IO.File]::WriteAllText($unprotectedHost, 'test')
+            $rejected = $false
+            try {
+                Assert-ProtectedPowerShellHostPath -Path $unprotectedHost
+            }
+            catch {
+                $rejected = $true
+            }
+            if (-not $rejected) {
+                throw "'$scriptName' must reject a PowerShell path outside protected directories."
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $unprotectedDirectory -Recurse -Force
+        }
+    }
 }
 foreach ($name in @('Assert-NotReparsePoint', 'Get-PackageLegalFiles', 'Remove-LegacyLegalFiles')) {
     $definition = $machineAst.Find({

@@ -509,6 +509,16 @@ fields for selection and copying. The detail rules for SIDs and hashes described
 
 ![Administrative status for all users](images/administrative-status.png)
 
+### Disable the broker service outside periods of use
+
+If you use xucRun only occasionally, `xucrun /disable-service` disables and stops the broker service
+for all users after confirmation. The command does not require administrator privileges. xucRun
+cannot start applications while the service is disabled.
+
+`xucrun /enable-service` requests Windows UAC itself when needed, restores demand start, and starts
+the service. When using a standard account, Windows requires the credentials of an administrator
+account.
+
 ## Optional Tray
 
 

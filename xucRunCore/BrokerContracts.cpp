@@ -2,6 +2,7 @@
 // Approach: Implements the behavior with focused helpers built on shared xucRun interfaces and Windows APIs.
 // Rejects incomplete, oversized, or semantically invalid requests.
 #include "BrokerContracts.h"
+#include "BrokerSerialization.h"
 
 #include <algorithm>
 
@@ -501,13 +502,14 @@ namespace xucrun::broker
 			if (request.accountSid.empty())
 				return ContractValidationError::MissingAccountSid;
 			return xucrun::approval::SerializeBrokerApproval(
-				request.approval, 4096).empty()
+				request.approval, MaximumApprovalEntrySize).empty()
 				? ContractValidationError::None
 				: ContractValidationError::InvalidApprovalDecision;
 		case AdministrativeDeleteKind::Approval:
 			if (!request.accountSid.empty() ||
 				request.approval.ownerUserSid != request.ownerUserSid ||
-				xucrun::approval::SerializeBrokerApproval(request.approval, 4096).empty())
+				xucrun::approval::SerializeBrokerApproval(
+					request.approval, MaximumApprovalEntrySize).empty())
 			{
 				return ContractValidationError::InvalidApprovalDecision;
 			}
@@ -1509,7 +1511,7 @@ namespace xucrun::broker
 		if (request.requestId == 0)
 			return ContractValidationError::MissingRequestId;
 		return xucrun::approval::SerializeBrokerApproval(
-			request.approval, 4096).empty()
+			request.approval, MaximumApprovalEntrySize).empty()
 			? ContractValidationError::InvalidApprovalDecision
 			: ContractValidationError::None;
 	}

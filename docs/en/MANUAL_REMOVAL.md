@@ -32,9 +32,10 @@ Application event log merely to remove existing xucRun events.
 
 ## Manual removal procedure
 
-Start 64-bit Windows PowerShell 5.1 as an administrator and complete the following steps in the
-given order. First resolve the trusted Windows directories in that window through Windows APIs
-rather than inherited environment variables:
+Start 64-bit Windows PowerShell 5.1 or a stable PowerShell 7 or later that is installed for all
+users as an administrator and complete the following steps in the given order. First resolve the
+trusted Windows directories in that window through Windows APIs rather than inherited environment
+variables:
 
 ```powershell
 if (-not [Environment]::Is64BitProcess) {
@@ -167,7 +168,7 @@ if ($LASTEXITCODE -ne 0) {
 Confirm the deletion when prompted. The command deletes credentials, approvals, authenticity
 markers, and credential metadata for all Windows users and stops the broker.
 
-If the broker is disabled, run `xucRun.exe /enable-broker` first and then repeat `/clear-all`. If
+If the broker is disabled, run `xucRun.exe /enable-service` first and then repeat `/clear-all`. If
 the binaries or service are missing, do not substitute direct Credential Manager manipulation.
 Reinstall the same trusted xucRun version, then use `/clear-all` or the normal uninstaller. Without
 a successful broker purge, remaining LocalSystem Credential Manager targets cannot be ruled out.

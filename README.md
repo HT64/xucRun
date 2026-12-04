@@ -73,12 +73,9 @@ machine-local certificate and uses it to establish trust between the installed x
 xucRun is not portable: Installation sets up a Windows service, protected access permissions, and
 a machine-local certificate that establishes trust between the components.
 
-![Graphical xucRun installer](docs/en/images/installer.png)
-
-Windows PowerShell 5.1 is required for installation and uninstallation. Other PowerShell versions
-are not a substitute.
-The [installation guide](docs/en/INSTALLATION.md) contains package verification, prerequisites,
-graphical and script-based installation, updates, Tray compatibility, and uninstallation.
+The [installation guide](docs/en/INSTALLATION.md) describes the recommended graphical installer,
+the supported script-based alternative, suitable PowerShell installations and their selection,
+package verification, prerequisites, updates, Tray compatibility, and uninstallation.
 
 ## First launch
 
@@ -266,16 +263,17 @@ further details, see
 > complete protection against reading or misuse by sufficiently privileged malware or a
 > compromised system.
 >
-> Although this limitation applies to almost any software, it is particularly important to
-> highlight for privilege-elevation tools.
-> Even malware running with standard user privileges could try to use xucRun as a stepping stone
-> to higher privileges. It could initiate a launch that matches an active approval. Alternatively,
+> Although this applies to almost any software, privilege-elevation tools require an additional
+> consideration: malware running with limited privileges could try to use such a tool as a
+> stepping stone to higher privileges. For xucRun, it could initiate a launch that matches an
+> active approval. Alternatively,
 > it could manipulate an intended invocation if it could influence its parameters, or affect its behavior
 > through modifiable scripts, configuration files, or other data used by the launched application.
-> Whether xucRun requires a new approval for the tampered invocation depends on the scope the user
-> chose for the existing approval.
-> Any required Windows UAC confirmation
-> remains independent of that choice.
+> Whether xucRun displays deviations from a stored approval and requires a new approval for a
+> tampered invocation depends, among other things, on the scope the user chose for the existing
+> approval.
+> Any Windows UAC confirmation required before execution remains independent of that decision, but
+> does not by itself establish that the invocation is unchanged.
 >
 > Like any service running with system privileges, the xucRun broker operating in the background
 > represents a local attack surface.
@@ -285,15 +283,19 @@ further details, see
 >
 > Use xucRun only on trusted, self-managed systems that do not require an elevated level of
 > protection. Use only trusted applications, scripts, shortcuts, and configuration files for xucRun
-> invocations. Protect them against unauthorized changes. Choose the scope and duration of reusable
-> approvals to suit your use case and your preferred balance between convenience and narrow scope.
-> The choice of target account follows from the user identity and privileges required for the
-> launch. In keeping with the principle of least privilege, do not use a more highly privileged
-> account when its additional privileges are not needed for the intended launch.
+> invocations. Protect them against unauthorized changes. If you use xucRun only occasionally, you
+> can disable the broker outside those periods. Re-enabling it requires Windows UAC and, when using
+> a standard account, the credentials of an administrator account. Choose the scope and duration
+> of reusable approvals to suit your use case: Longer-lasting and more broadly scoped approvals can
+> improve convenience, while shorter and more narrowly scoped approvals more tightly limit the
+> opportunities for unwanted or malicious reuse and therefore require a new approval decision more
+> often. The choice of target account follows from the user identity and privileges required for the
+> launch. Make sure you understand the implications of the selected user identity and privileges,
+> especially when choosing a more highly privileged target account.
 
-The complete [security model](docs/en/SECURITY_MODEL.md) explains how xucRun validates
-invocations, enforces approvals, and protects credentials. It also describes the limits of these
-protections.
+The [command reference](docs/en/REFERENCE.md) describes how to disable and re-enable the broker.
+The complete [security model](docs/en/SECURITY_MODEL.md) explains the validation, protections, and
+remaining limitations.
 
 ## Optional Tray
 

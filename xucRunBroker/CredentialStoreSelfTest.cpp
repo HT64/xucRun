@@ -56,6 +56,10 @@ bool RunCredentialStoreSelfTest(
 	std::array<std::uint8_t, 32> firstSecret = {};
 	std::array<std::uint8_t, 32> secondSecret = {};
 	std::vector<std::uint8_t> storedSecret;
+	std::vector<std::uint8_t> maximumSecret(
+		xucrun::broker_store::MaximumSecretSize, 0xA5);
+	std::vector<std::uint8_t> oversizedSecret(
+		xucrun::broker_store::MaximumSecretSize + 1, 0x5A);
 	bool created = false;
 	bool success = false;
 	if (BCryptGenRandom(nullptr, firstSecret.data(),
@@ -85,18 +89,42 @@ bool RunCredentialStoreSelfTest(
 						xucrun::broker_store::Read(target, storedSecret, error) &&
 						Matches(storedSecret, secondSecret, error))
 					{
-						failedStage = L"empty write";
-						if (xucrun::broker_store::Write(target, {}, error) &&
+						failedStage = L"maximum-size write";
+						if (xucrun::broker_store::Write(target, maximumSecret, error) &&
 							xucrun::broker_store::Read(target, storedSecret, error) &&
-							storedSecret.empty())
+							storedSecret == maximumSecret)
 						{
-							failedStage = L"delete";
-							if (xucrun::broker_store::Delete(target, error))
+							failedStage = L"oversized write";
+							DWORD oversizedError = NO_ERROR;
+							const bool oversizedWritten = xucrun::broker_store::Write(
+								target, oversizedSecret, oversizedError);
+							if (oversizedWritten ||
+								oversizedError != ERROR_INVALID_PARAMETER)
 							{
-								created = false;
-								failedStage = L"deleted target verification";
-								if (xucrun::broker_store::Exists(target, exists, error) && !exists)
-									success = true;
+								error = oversizedWritten
+									? ERROR_INVALID_DATA
+									: oversizedError;
+							}
+							else
+							{
+								failedStage = L"empty write";
+								if (xucrun::broker_store::Write(target, {}, error) &&
+									xucrun::broker_store::Read(
+										target, storedSecret, error) &&
+									storedSecret.empty())
+								{
+									failedStage = L"delete";
+									if (xucrun::broker_store::Delete(target, error))
+									{
+										created = false;
+										failedStage = L"deleted target verification";
+										if (xucrun::broker_store::Exists(
+												target, exists, error) && !exists)
+										{
+											success = true;
+										}
+									}
+								}
 							}
 						}
 					}
@@ -116,6 +144,8 @@ bool RunCredentialStoreSelfTest(
 	SecureZeroMemory(secondSecret.data(), secondSecret.size());
 	if (!storedSecret.empty())
 		SecureZeroMemory(storedSecret.data(), storedSecret.size());
+	SecureZeroMemory(maximumSecret.data(), maximumSecret.size());
+	SecureZeroMemory(oversizedSecret.data(), oversizedSecret.size());
 	if (success)
 		failedStage.clear();
 	return success;

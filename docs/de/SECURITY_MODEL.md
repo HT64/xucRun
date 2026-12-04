@@ -108,18 +108,18 @@ Rechteerhöhung, zentrale Rechteverwaltung oder Systeme mit erhöhtem Schutzbeda
 > das Auslesen oder den Missbrauch durch ausreichend privilegierte Malware oder ein
 > kompromittiertes System kann es keinen vollständigen Schutz bieten.
 >
-> Diese Einschränkung gilt zwar für nahezu jede Software, ist bei Werkzeugen zur Rechteerhöhung
-> jedoch besonders hervorzuheben.
-> Schon Schadsoftware mit den Rechten eines Standardkontos könnte versuchen, xucRun als
-> Sprungbrett zu höheren Rechten zu nutzen. Dazu müsste sie kein hinterlegtes Kennwort auslesen:
-> Sie könnte einen Start mit bereits hinterlegten Anmeldedaten anstoßen, der zu einer noch
+> Dies gilt zwar für nahezu jede Software, ist bei Werkzeugen zur Rechteerhöhung jedoch aus einem
+> weiteren Grund zu beachten: Schadsoftware mit eingeschränkten Rechten könnte versuchen, ein
+> solches Werkzeug als Sprungbrett zu höheren Rechten zu nutzen. Bei xucRun könnte sie einen Start
+> mit bereits hinterlegten Anmeldedaten anstoßen, der zu einer noch
 > gültigen Freigabe passt. Oder sie könnte einen vorgesehenen Aufruf manipulieren, wenn sie
 > Einfluss auf dessen Parameter hätte, beziehungsweise dessen Wirkung über veränderbare Skripte,
 > Konfigurationsdateien oder andere von der gestarteten Anwendung verwendete Daten beeinflussen.
-> Ob die Freigabe auch für den manipulierten Aufruf gilt, hängt davon ab, welchen Umfang Sie beim
-> Erteilen der Freigabe gewählt haben.
-> Eine erforderliche Windows-UAC-Bestätigung bleibt bestehen, aber auch eine erwartete Abfrage
-> belegt nicht, dass die Aufrufparameter unverändert sind.
+> Ob xucRun bei einem manipulierten Aufruf auf Abweichungen von einer gespeicherten Freigabe
+> hinweist und eine neue Freigabe verlangt, hängt unter anderem davon ab, welchen Umfang der
+> Benutzer für die bestehende Freigabe gewählt hat.
+> Eine vor der Ausführung erforderliche Windows-UAC-Bestätigung bleibt davon unabhängig, belegt
+> für sich genommen jedoch nicht, dass der Aufruf unverändert ist.
 >
 > Wie jeder mit Systemrechten ausgeführte Dienst bildet auch der im Hintergrund laufende
 > xucRun-Broker eine lokale Angriffsfläche. Seine
@@ -130,14 +130,17 @@ Rechteerhöhung, zentrale Rechteverwaltung oder Systeme mit erhöhtem Schutzbeda
 > Setzen Sie xucRun nur auf vertrauenswürdigen, selbst verwalteten Systemen ohne erhöhten
 > Schutzbedarf ein. Verwenden Sie nur vertrauenswürdige Skripte, Verknüpfungen, geplante Aufgaben
 > und Konfigurationsdateien für xucRun-Aufrufe und schützen Sie sie vor unbefugten Änderungen.
-> Wählen Sie Umfang und Dauer wiederverwendbarer Freigaben passend zu Ihrem Anwendungsfall und dem
-> gewünschten Verhältnis zwischen Bedienkomfort und enger Begrenzung. Die Wahl des Zielkontos
-> ergibt sich aus der für den Start benötigten Benutzeridentität und den erforderlichen Rechten.
-> Verwenden Sie im Sinne des Prinzips der geringsten Rechte (Least Privilege) kein höher
-> privilegiertes Konto, wenn dessen zusätzliche Rechte für den vorgesehenen Start nicht benötigt
-> werden. Die
+> Wählen Sie Umfang und Dauer wiederverwendbarer Freigaben passend zu Ihrem Anwendungsfall: Längere
+> und weiter gefasste Freigaben können den Bedienkomfort erhöhen, während kürzere und enger gefasste
+> Freigaben die Möglichkeiten einer unerwünschten oder missbräuchlichen Wiederverwendung stärker
+> begrenzen und dafür häufiger eine erneute Freigabeentscheidung erfordern. Die
 > [Grenzen einer Freigabe](#grenzen-einer-freigabe) erläutern, welche Änderungen die Bindung
 > erfasst und welche nicht.
+>
+> Die Wahl des Zielkontos ergibt sich aus der für den Start benötigten Benutzeridentität und den
+> erforderlichen Rechten. Stellen Sie sicher, dass Sie die Auswirkungen der gewählten
+> Benutzeridentität und Rechte verstehen, insbesondere bei der Wahl eines höher privilegierten
+> Zielkontos.
 
 ## Freigaben und Windows-UAC
 
@@ -458,8 +461,8 @@ normale xucRun-Client erhält das Kennwort auch in diesem Ablauf nicht.
 Der Broker ist als bedarfsgestarteter Windows-Dienst konfiguriert und wird nicht allein für
 Statusabfragen gestartet. Nach einer tatsächlichen Verwendung bleibt er bis zu einem
 ausdrücklichen Stopp, dem Herunterfahren von Windows oder einem Dienstfehler aktiv. Im Leerlauf
-hält er keine gespeicherten Kennwörter im Klartext. Der Broker kann ausdrücklich gestoppt oder
-deaktiviert werden; seine erneute Aktivierung erfordert Windows-UAC.
+hält er keine gespeicherten Kennwörter im Klartext. Der Broker kann nach Bestätigung für alle
+Benutzer deaktiviert und beendet werden. Seine erneute Aktivierung erfordert Windows-UAC.
 
 Zusammengenommen verkleinern diese Maßnahmen die Angriffsfläche, erschweren die Manipulation des
 Dienstes und begrenzen die Auswirkungen eines kompromittierten normalen Benutzerprozesses. Sie
