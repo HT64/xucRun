@@ -95,7 +95,7 @@ xucRun hält das Zielprogramm und seine Argumente über die erforderlichen Proze
 getrennt; der Aufruf benötigt keine verschachtelte Befehlszeile für eine Werkzeugkette aus
 Kontowechsel und Rechteerhöhung.
 
-Auch grafische Programme mit mehreren strukturierten Parametern können direkt gestartet werden,
+Auch grafische Programme mit mehreren strukturierten Argumenten können direkt gestartet werden,
 beispielsweise [Total Commander](https://www.ghisler.com/deutsch.htm) mit vorgegebenen
 Panelpfaden:
 
@@ -121,7 +121,7 @@ Berechtigungskontext ersetzen:
 PS D:\Beispiel\Projekt> xucRun.exe
 ```
 
-Bei diesem parameterlosen Aufruf erkennt xucRun die direkte Eltern-Shell, schließt die bisherige
+Bei diesem Aufruf ohne Argumente erkennt xucRun die direkte Eltern-Shell, schließt die bisherige
 Konsole nach erfolgreichem Start und öffnet dieselbe Shell im ursprünglichen Arbeitsverzeichnis
 neu. Läuft die bisherige PowerShell unter einem Standardkonto und ist genau ein
 Konto mit xucRun-Anmeldedaten gespeichert, das Mitglied der lokalen Administratorengruppe ist,
@@ -162,10 +162,10 @@ Folders oder eine andere vertrauenswürdige Quelle ermittelt und anschließend a
 werden. Der spätere Aufruf hängt dann weder von veränderbaren Umgebungsvariablen noch von der
 Programmsuche über `PATH` ab.
 
-Die parameterlose Shell-Ersetzung ist dagegen für den interaktiven Aufruf aus einer unterstützten
+Die Shell-Ersetzung ohne Argumente ist dagegen für den interaktiven Aufruf aus einer unterstützten
 Shell bestimmt. In einem Skript sollte sie nur verwendet werden, wenn das Schließen der bisherigen
 Konsole und der interaktive Start einer Ersatz-Shell ausdrücklich beabsichtigt sind. Für eine
-normale Desktop-Verknüpfung ist der parameterlose Aufruf nicht geeignet.
+normale Desktop-Verknüpfung ist der Aufruf ohne Argumente nicht geeignet.
 
 Unterstützte Eltern-Shells sind `cmd.exe`, `powershell.exe`, `pwsh.exe` und `tcc.exe`. TCC ist der
 [Kommandozeilenprozessor von JP Software](https://jpsoft.com/products/tcc.html).

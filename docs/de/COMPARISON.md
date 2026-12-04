@@ -57,7 +57,7 @@ der Windows-Anmeldeinformationsverwaltung des angemeldeten Benutzers gespeichert
 erneut abzufragen. Bei der Verwendung von `runas.exe` bestehen jedoch einige Einschränkungen:
 
 - Das Zielkonto muss bei jedem Aufruf mit `/user:<Konto>` angegeben werden. Sein Name steht damit
-  je nach Verwendung in Skripten, Verknüpfungen oder auf der Kommandozeile.
+  je nach Verwendung in Skripten, Verknüpfungen oder auf der Befehlszeile.
 - `runas.exe` fordert keine Erhöhung über UAC an. Abhängig von der Windows-UAC-Konfiguration kann
   ein Konto, das Mitglied der lokalen Administratorengruppe ist, nur mit eingeschränkten Rechten
   starten, solange die Erhöhung nicht gesondert angefordert wird.
@@ -77,7 +77,7 @@ erneut abzufragen. Bei der Verwendung von `runas.exe` bestehen jedoch einige Ein
 
 xucRun greift die Idee gespeicherter und wiederverwendbarer Anmeldedaten von `runas.exe` auf und
 ergänzt sie um kontrollierte Freigaben. Es lässt sich in Skripten, Desktop-Verknüpfungen und
-anderen fest konfigurierten Aufrufen ebenso wie bei interaktiven Aufrufen über die Kommandozeile
+anderen fest konfigurierten Aufrufen ebenso wie bei interaktiven Aufrufen über die Befehlszeile
 verwenden. Der Start unter einem anderen Benutzerkonto, gespeicherte Anmeldedaten und eine bei
 Bedarf weiterhin interaktive Erhöhung über UAC werden dabei in einem Werkzeug zusammengeführt.
 Sind passende Anmeldedaten gespeichert, muss der Aufruf weder Zielkonto noch Kennwort enthalten.

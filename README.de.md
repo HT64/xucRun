@@ -184,7 +184,7 @@ xucRun hält das Zielprogramm und seine Argumente über die erforderlichen Proze
 getrennt; der Aufruf benötigt keine verschachtelte Befehlszeile für eine Werkzeugkette aus
 Kontowechsel und Rechteerhöhung.
 
-Auch grafische Programme mit mehreren strukturierten Parametern können direkt gestartet werden,
+Auch grafische Programme mit mehreren strukturierten Argumenten können direkt gestartet werden,
 beispielsweise [Total Commander](https://www.ghisler.com/deutsch.htm) mit vorgegebenen
 Panelpfaden:
 

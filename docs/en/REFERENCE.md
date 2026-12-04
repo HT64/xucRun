@@ -160,7 +160,7 @@ immediately before starting it.
 
 The private desktop protects the confirmation from ordinary applications on the normal desktop.
 It cannot protect against malicious software that is already running with elevated administrator
-rights in the same logon session. Use both modes only from a trusted elevated administrator
+privileges in the same logon session. Use both modes only from a trusted elevated administrator
 session.
 
 Applications running as `LocalSystem` have extensive control over the computer. In particular,

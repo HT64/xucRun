@@ -12,7 +12,7 @@ Approach: Walks through package verification, installer choices, and post-instal
 - 64-bit Windows PowerShell 5.1 or a stable 64-bit PowerShell installation from version 7 onward
   that is available to all users,
 - the installer or fully extracted ZIP package from an xucRun release,
-- administrator rights.
+- administrator privileges.
 
 For signing and installation, the installer supports 64-bit Windows PowerShell 5.1 and stable
 64-bit PowerShell installations from version 7 onward that are available to all users.
@@ -64,7 +64,7 @@ The recommended installation method is to double-click:
 xucRun-Installer-<Version>-x64.exe
 ```
 
-Windows User Account Control requests the required administrator rights. If several PowerShell
+Windows User Account Control requests the required administrator privileges. If several PowerShell
 installations are available, the installer first asks which one to use; if only one is available,
 it is used automatically.
 

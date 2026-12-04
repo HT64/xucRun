@@ -15,8 +15,8 @@ remaining risks of xucRun. The [README](../../README.md) provides a concise prod
 
 Independently of xucRun, a user can remain signed in for everyday work with either an account that
 belongs to the local Administrators group or a standard account. A member of the Administrators
-group is authorized to run programs with administrator rights. Depending on the Windows User
-Account Control (UAC) configuration, a launched process either already has those rights or
+group is authorized to run programs with administrator privileges. Depending on the Windows User
+Account Control (UAC) configuration, a launched process either already has those privileges or
 requests them through UAC. Any program can make such a request.
 
 A user who already works from an account that belongs to the local Administrators group and wants
@@ -25,7 +25,7 @@ Windows' built-in UAC mechanisms, including Sudo for Windows. xucRun also suppor
 but for that purpose alone offers no substantial additional benefit over the built-in Windows
 features.
 
-A standard account has no administrator rights of its own and cannot obtain them through UAC for
+A standard account has no administrator privileges of its own and cannot obtain them through UAC for
 its own identity. System-wide changes to programs, services, or protected configuration therefore
 require a separate account that belongs to the local Administrators group; the elevated process
 runs under that account's identity. This limits what accidental actions and processes running in

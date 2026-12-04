@@ -43,7 +43,7 @@ own use case and develop it to the point where I could publish it for other user
 and concepts, including their detailed design, were developed, specified, and reviewed by me. This
 applies to the specific functionality and how it is tailored to the intended use cases; the
 software architecture, including the component structure, interfaces, and Windows system
-integration; program invocations, parameters, user guidance, and dialog design; security
+integration; invocations, parameters, user guidance, and dialog design; security
 requirements, safeguards, and underlying trade-offs; test requirements and the execution of
 automated and manual tests; and the structure and content of the documentation. Overall, AI
 assistance has significantly improved xucRun and helped it reach what I consider a high standard of
