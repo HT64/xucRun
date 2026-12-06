@@ -98,18 +98,20 @@ permissions of its account.
 | `xucrun /audit` | run security diagnostics |
 | `xucrun /disable-service` | disable and stop the broker for all users after confirmation |
 | `xucrun /enable-service` | re-enable and start a disabled broker after Windows UAC |
-| `xucrun /clear-all` | delete stored credentials, approvals, per-user identifiers shown in protected xucRun dialogs, and associated metadata |
-| `xucrun /help` | show complete help |
+| `xucrun /clear-all` | delete stored credentials, approvals, per-user identifiers shown in protected xucRun dialogs, and associated metadata, then stop the broker service |
+| `xucrun /help` | show complete help; `xucrun --help` and `xucrun /?` are equivalent |
 
 ### Hide program windows and report errors
 
 `/hidden` starts the directly invoked target program with the Windows setting for a hidden
 window start. Graphical programs may still display windows.
 `/hidden-monitor` also monitors the directly started target program's
-exit code and displays a notice if the program returns a failure exit code. Both options are
-useful, for example, for helper commands or intermediate consoles whose windows should remain
-hidden when invoked from a shortcut or file manager. Dialogs and child processes are not hidden
-or monitored by these options; required confirmation dialogs remain visible.
+exit code and displays a notice if the program returns a failure exit code. Only this exit code
+is evaluated; xucRun does not capture the program's output. Both options are useful, for example,
+for helper commands or intermediate consoles whose windows should remain hidden when invoked from
+a shortcut or file manager, and can also be written as `--hidden` and `--hidden-monitor`. Dialogs
+and child processes are not hidden or monitored by these options; required confirmation dialogs
+remain visible.
 
 The [Total Commander integration](USAGE.md#total-commander-integration) shows an example
 with a hidden intermediate Command Prompt.

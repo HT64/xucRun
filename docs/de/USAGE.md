@@ -515,7 +515,9 @@ Mit `/resetapprovals` können einzelne oder mehrere Freigaben ausgewählt und en
 Befehl muss erhöht gestartet werden und löscht nach ausdrücklicher Bestätigung alle
 xucRun-Anmeldedaten, Freigaben, in geschützten xucRun-Dialogen angezeigten benutzerbezogenen
 Merkmale und zugehörigen Metadaten aller Windows-Benutzer dieses Rechners. Lokale Sicherungen
-bleiben erhalten und können separat mit `/backup-delete-all` gelöscht werden.
+bleiben erhalten und können separat mit `/backup-delete-all` gelöscht werden. Nach dem Löschen
+beendet der Befehl den Brokerdienst, ohne ihn zu deaktivieren; der Dienst startet wieder, sobald
+xucRun ihn erneut benötigt.
 
 | Gespeicherte Anmeldedaten löschen | Freigaben zurücksetzen |
 |:---:|:---:|

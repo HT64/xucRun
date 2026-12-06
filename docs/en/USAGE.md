@@ -496,7 +496,9 @@ Use `/resetapprovals` to select and remove individual or multiple approvals. `/c
 administrative cleanup command for active broker-managed data. It must be run elevated and, after
 explicit confirmation, deletes all xucRun credentials, approvals, per-user identifiers shown in
 protected xucRun dialogs, and associated metadata for every Windows user on the computer. Local
-backups are retained and can be removed separately with `/backup-delete-all`.
+backups are retained and can be removed separately with `/backup-delete-all`. After the deletion,
+the command stops the broker service without disabling it; the service starts again as soon as
+xucRun needs it.
 
 | Delete stored credentials | Reset approvals |
 |:---:|:---:|

@@ -99,8 +99,8 @@ weiterhin mit den Berechtigungen seines Kontos auf Netzwerkfreigaben zugreifen.
 | `xucrun /audit` | Sicherheitsdiagnose ausführen |
 | `xucrun /disable-service` | den Broker nach Bestätigung für alle Benutzer deaktivieren und beenden |
 | `xucrun /enable-service` | einen deaktivierten Broker nach Windows-UAC wieder aktivieren und starten |
-| `xucrun /clear-all` | gespeicherte Anmeldedaten, Freigaben, in geschützten xucRun-Dialogen angezeigte benutzerbezogene Merkmale und zugehörige Metadaten löschen |
-| `xucrun /help` | vollständige Hilfe anzeigen |
+| `xucrun /clear-all` | gespeicherte Anmeldedaten, Freigaben, in geschützten xucRun-Dialogen angezeigte benutzerbezogene Merkmale und zugehörige Metadaten löschen, anschließend den Brokerdienst beenden |
+| `xucrun /help` | vollständige Hilfe anzeigen; `xucrun --help` und `xucrun /?` sind gleichbedeutend |
 
 ### Programmfenster verbergen und Fehler melden
 
@@ -108,9 +108,11 @@ weiterhin mit den Berechtigungen seines Kontos auf Netzwerkfreigaben zugreifen.
 verborgenen Fensterstart. Grafische Programme können dennoch Fenster anzeigen.
 `/hidden-monitor` überwacht zusätzlich
 den Exitcode des unmittelbar gestarteten Zielprogramms und zeigt einen Hinweis, wenn das
-Programm einen Fehlerexitcode zurückgibt. Beide Optionen eignen sich beispielsweise für Hilfsbefehle oder
-zwischengeschaltete Konsolen, deren Fenster beim Aufruf aus einer Verknüpfung oder einem
-Dateimanager verborgen bleiben sollen. Dialoge und Kindprozesse werden dadurch nicht verborgen
+Programm einen Fehlerexitcode zurückgibt. Ausgewertet wird dabei ausschließlich dieser Exitcode;
+die Ausgabe des Programms erfasst xucRun nicht. Beide Optionen eignen sich beispielsweise für
+Hilfsbefehle oder zwischengeschaltete Konsolen, deren Fenster beim Aufruf aus einer Verknüpfung
+oder einem Dateimanager verborgen bleiben sollen, und können auch als `--hidden` beziehungsweise
+`--hidden-monitor` geschrieben werden. Dialoge und Kindprozesse werden dadurch nicht verborgen
 oder überwacht; erforderliche Bestätigungsdialoge bleiben sichtbar.
 
 Ein Beispiel mit einer verborgenen zwischengeschalteten Eingabeaufforderung zeigt die
