@@ -234,7 +234,8 @@ bedarfsgesteuerten Start wieder her und startet den Dienst.
 ### Laufzeitinformationen anzeigen
 
 `xucrun /info` zeigt die auch vom separat installierten optionalen xucRun-Tray-Add-on
-verwendeten gemeinsamen Client-Laufzeitinformationen: Version, Copyright, Pfad, Architektur,
+verwendeten gemeinsamen Client-Laufzeitinformationen: Version, Broker-Protokollversion, Copyright,
+Pfad, Architektur,
 wirksame Sprache und geladene Sprach-DLL, Signierzertifikat, aktuelles Konto einschließlich SID
 und Rechteerhöhung, Konfigurationsdatei und Client-Protokollierung. Der gemeinsame
 Konfigurationsabschnitt nennt außerdem das installierte Wartungsskript. Core-spezifische
@@ -249,7 +250,8 @@ Abschnitte ergänzen Brokerstatus, Broker-Informationsereignisse und Anzahlen ge
 `xucrun /audit` prüft sicherheitsrelevante Eigenschaften der laufenden Installation und nennt
 bei gültiger Clientsignatur ebenfalls das geprüfte Zertifikat. Ist xucRun Tray separat
 installiert, prüft die Diagnose zusätzlich dessen installierte Dateien und Signaturen,
-Deinstallationsregistrierung und benutzerbezogene Autostartaufgaben.
+Deinstallationsregistrierung und vorhandene benutzerbezogene Autostartaufgaben. Ist kein Autostart
+eingerichtet, meldet die Diagnose das nicht als Abweichung.
 
 Die Diagnose prüft ausdrücklich den Dateiobjektschutz, das Authenticode-Vertrauen und den
 erwarteten Signierer des installierten Wartungsskripts `Install-xucRun.ps1` sowie bei installiertem

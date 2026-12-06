@@ -44,12 +44,11 @@ safeguards, and remaining risks.
 ## When to use xucRun
 
 A user who already works from an account in the local Administrators group and only wants to
-occasionally elevate programs under that same account can normally use Windows UAC or Sudo for
-Windows. xucRun is primarily useful when the signed-in standard account and the account used for
-administrative actions remain separate and recurring launches should work without entering the
-password again each time, while the user can still decide whether only the exact same invocation
-or, for example, different arguments are allowed. Account selection and elevation remain separate
-decisions.
+elevate programs under that same account can normally use Windows UAC or Sudo for Windows. xucRun
+is primarily useful when the signed-in standard account and the account used for administrative
+actions remain separate and recurring launches should work without entering the password again
+each time, while the user can still decide whether only the exact same invocation or, for example,
+different arguments are allowed. Account selection and elevation remain separate decisions.
 
 xucRun is intended for experienced Windows users who understand Windows accounts, UAC, and
 permissions. The
@@ -67,14 +66,15 @@ and other approaches.
 4. Optionally let the installer add xucRun to the machine-wide PATH so that `xucrun` works
    without an absolute path in interactive commands.
 
-Windows may report an unknown publisher on first launch because the public installer is currently
+Windows may report an unknown publisher on first launch because the public installer is
 not Authenticode-signed. The installer creates or reuses a protected
 machine-local certificate and uses it to establish trust between the installed xucRun components.
 xucRun is not portable: Installation sets up a Windows service, protected access permissions, and
 a machine-local certificate that establishes trust between the components.
 
 The [installation guide](docs/en/INSTALLATION.md) describes the recommended graphical installer,
-the supported script-based alternative, suitable PowerShell installations and their selection,
+the unattended installation, the supported script-based alternative, suitable PowerShell
+installations and their selection,
 package verification, prerequisites, updates, Tray compatibility, and uninstallation.
 
 ## First launch
@@ -301,7 +301,9 @@ remaining limitations.
 
 The separately installed [xucRun Tray add-on](https://github.com/HT64/xucRun-Tray) provides status
 information and convenient access to common management functions. xucRun and its broker remain
-fully usable without an installed or running Tray. Core and Tray versions must match exactly.
+fully usable without an installed or running Tray. Core and Tray are compatible when they use the
+same broker protocol version, which `xucrun /info` and `xucRunTray /info` show for the installed
+programs.
 
 ## Project background
 

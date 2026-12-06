@@ -13,13 +13,21 @@ user-selected Visual C++ redistributable is copied into protected staging,
 validated there, and only then executed. It checks that installation remains
 disabled until license and security information are acknowledged, and during
 installation or when the certificate is ambiguous. Finally it checks that the machine
-installer remains authoritative for Tray compatibility during both graphical and manual
-installation, while the graphical installer disables installation for an incompatible Tray
-before runtime installation or package signing. It verifies that automatic application
+installer remains authoritative for broker-protocol compatibility during both graphical and
+manual installation, while the graphical installer disables installation for incomplete,
+unregistered, or differently signed Tray files before runtime installation or package signing.
+It verifies that automatic application
 language is selected by default, remains separate from the effective installer UI language,
 and is passed to the machine installer, while explicit German and English choices update both.
 It exercises installed-product detection with legacy registry data that lacks
 the newer installation-location and PowerShell-host values.
+It verifies in an isolated temporary directory that captured child-process
+output is decoded with the system OEM code page and freed from ANSI color
+sequences before it is displayed.
+It also runs the silent-failure handling of the graphical installer in an
+isolated temporary directory and checks that a failure ends the script
+unchanged, that the diagnostic log is written only in silent mode, and that a
+file linked under the log name is not overwritten.
 With mocked package queries it verifies that the machine installer and the package signer
 accept a PowerShell app package only when it is provisioned for all users, and that both
 accept the protected Windows PowerShell path but reject a host in a temporary directory.
@@ -28,6 +36,19 @@ Administrator Admin Approval Mode policies without changing them and exposes con
 documentation whenever either state is disabled or unavailable.
 It also verifies that the graphical installer uses the packaged red approval icon for its
 elevated window while retaining the standard xucRun application icon as a visible header logo.
+The native and PowerShell installer sources are checked for the noninteractive
+/silent path and quiet uninstall registration used by package managers, and
+the native source for the help request in both languages. With mocked log and
+dialog functions it checks that a failed uninstall writes its diagnostic log
+with and without dialogs and ends with the original error. In child processes
+it checks that an uninstall started without administrator privileges requests
+them and returns that result unless NoElevation is given, and, when the test
+itself runs elevated, that the relaunched script receives the switches and its
+exit code is returned.
+Every project that links with Control Flow Guard must also compile with it.
+The installer project must pass the MSVC toolset version to the native
+installer, which hands it to the graphical installer as the minimum Visual C++
+runtime version instead of a constant.
 Finally it checks that the machine
 installer embeds the Apache license and notice without additional selling
 restrictions, that the translated license-tab introduction matches the
@@ -65,7 +86,8 @@ documentation videos are validated through FILE_REGISTER.md because their
 formats cannot carry the structured metadata head; SVG graphics carry it as an
 XML comment. CHANGELOG.md and CHANGELOG.de.md are the
 only commentable files exempt from structured metadata heads. The test creates
-and removes isolated temporary directories for legal-file migration and the
+and removes isolated temporary directories for legal-file migration, child
+output, the silent-failure log, the uninstall elevation cases, and the
 PowerShell path check; it
 performs no installation, signing, network, service, registry, or certificate
 operation. Documentation, parser, parameter, and
@@ -358,6 +380,91 @@ if (-not $getInstalledProductStateFunction) {
         throw 'Legacy installed-product state was not handled safely.'
     }
 }
+$readChildProcessOutputFunction = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+    $node.Name -eq 'Read-ChildProcessOutput'
+}, $false)
+if (-not $readChildProcessOutputFunction) {
+    throw 'Installer child-output reader was not found.'
+}
+$childOutputTestRoot = Join-Path ([IO.Path]::GetTempPath()) (
+    'xucRunChildOutputTest-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $childOutputTestRoot | Out-Null
+try {
+    # ESC[31;1m, "A", one non-ASCII byte of the OEM code page, ESC[0m.
+    $childOutputPath = Join-Path $childOutputTestRoot 'stderr.log'
+    [IO.File]::WriteAllBytes($childOutputPath, [byte[]](
+        0x1B, 0x5B, 0x33, 0x31, 0x3B, 0x31, 0x6D, 0x41, 0x81, 0x1B, 0x5B, 0x30, 0x6D))
+    $expectedChildOutput = [Text.Encoding]::GetEncoding(
+        [int](Get-ItemProperty -LiteralPath `
+            'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage').OEMCP).GetString(
+        [byte[]](0x41, 0x81))
+    . ([scriptblock]::Create($readChildProcessOutputFunction.Extent.Text))
+    if ((Read-ChildProcessOutput -Path $childOutputPath) -cne $expectedChildOutput -or
+        (Read-ChildProcessOutput -Path (
+            Join-Path $childOutputTestRoot 'missing.log')) -ne '') {
+        throw 'Installer does not turn child process output into readable plain text.'
+    }
+}
+finally {
+    Remove-Item -LiteralPath $childOutputTestRoot -Recurse -Force
+}
+$writeSilentDiagnosticLogFunction = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+    $node.Name -eq 'Write-SilentDiagnosticLog'
+}, $false)
+$silentFailureTrap = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.TrapStatementAst]
+}, $false)
+if (-not $writeSilentDiagnosticLogFunction -or -not $silentFailureTrap) {
+    throw 'Installer silent-failure log handling was not found.'
+}
+$silentLogTestRoot = Join-Path ([IO.Path]::GetTempPath()) (
+    'xucRunSilentLogTest-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $silentLogTestRoot | Out-Null
+try {
+    $silentLogPath = Join-Path $silentLogTestRoot 'xucRun-Installer.log'
+    $linkedFilePath = Join-Path $silentLogTestRoot 'linked.txt'
+    $silentRun = [scriptblock]::Create((@(
+        'param($Silent, $silentDiagnosticLogPath)'
+        $writeSilentDiagnosticLogFunction.Extent.Text
+        $silentFailureTrap.Extent.Text
+        "throw 'Simulated installation failure.'"
+        "'continued'"
+    ) -join "`r`n"))
+    foreach ($silent in @($true, $false)) {
+        # The log name is taken by a hard link to another file.
+        [IO.File]::WriteAllText($linkedFilePath, 'linked content')
+        New-Item -ItemType HardLink -Path $silentLogPath -Value $linkedFilePath |
+            Out-Null
+        $silentResult = $null
+        $silentFailure = $null
+        try {
+            $silentResult = & $silentRun $silent $silentLogPath
+        }
+        catch {
+            $silentFailure = $_
+        }
+        $silentLog = [IO.File]::ReadAllText($silentLogPath)
+        if (-not $silentFailure -or $silentResult -or
+            $silentFailure.Exception.Message -cne 'Simulated installation failure.') {
+            throw 'Installer silent-failure handling changes how the error ends the script.'
+        }
+        if ([IO.File]::ReadAllText($linkedFilePath) -cne 'linked content') {
+            throw 'Installer silent-failure log overwrote the file its name pointed to.'
+        }
+        if ($silentLog.Contains('Simulated installation failure.') -ne $silent) {
+            throw 'Installer writes its failure log only, and always, in silent mode.'
+        }
+        Remove-Item -LiteralPath $silentLogPath, $linkedFilePath -Force
+    }
+}
+finally {
+    Remove-Item -LiteralPath $silentLogTestRoot -Recurse -Force
+}
 foreach ($contract in @(
     '$script:initialInstallerLanguage = Get-InitialInstallerLanguage',
     'Set-SelectedLanguage -SelectedLanguage ''auto''',
@@ -576,6 +683,66 @@ foreach ($entry in @(
         throw "The installer must embed and extract $($entry.Resource)."
     }
 }
+foreach ($requiredSilentContract in @(
+    'L"/silent"',
+    'xucrun::powershell_host::Select(L"xucRun Installer", !silent)',
+    'arguments.emplace_back(L"-Silent")',
+    'if (!cleanupWarning.empty())'
+)) {
+    if (-not $installerMain.Contains($requiredSilentContract)) {
+        throw "Core bootstrap installer is missing silent contract '$requiredSilentContract'."
+    }
+}
+foreach ($requiredHelpContract in @(
+    'L"/?", L"/help", L"-?", L"-h", L"--help"',
+    'const bool help = oneArgument && IsHelpArgument(arguments[1]);',
+    'xucrun::powershell_host::ShowInformation(',
+    'Aufrufparameter des xucRun-Installers',
+    'Parameters of the xucRun installer',
+    'in Windows deinstalliert.',
+    'has no parameter for this.'
+)) {
+    if (-not $installerMain.Contains($requiredHelpContract)) {
+        throw "Core bootstrap installer is missing help contract '$requiredHelpContract'."
+    }
+}
+# A guard-instrumented image whose own code was compiled without Control Flow
+# Guard can terminate at its first indirect call, depending on the toolset.
+foreach ($projectFile in @($repositoryFiles | Where-Object { $_ -like '*.vcxproj' })) {
+    $project = [xml][IO.File]::ReadAllText((Join-Path $PSScriptRoot $projectFile))
+    foreach ($group in @($project.Project.ItemDefinitionGroup)) {
+        if ($group.Link.ControlFlowGuard -eq 'Guard' -and
+            $group.ClCompile.ControlFlowGuard -ne 'Guard') {
+            throw "Project '$projectFile' links with Control Flow Guard but does not compile with it: $($group.Condition)"
+        }
+    }
+}
+$graphicalInstallerSource = [IO.File]::ReadAllText(
+    (Join-Path $PSScriptRoot 'xucRunInstaller\Installer-Gui.ps1'))
+foreach ($requiredSilentContract in @(
+    '[switch]$Silent',
+    'function Invoke-SilentInstallation',
+    'Confirm-VcRuntime -Silent',
+    "'-Language', 'auto'",
+    "'-AddToSystemPath'"
+)) {
+    if (-not $graphicalInstallerSource.Contains($requiredSilentContract)) {
+        throw "Core graphical installer is missing silent contract '$requiredSilentContract'."
+    }
+}
+# The packaged programs need a runtime at least as recent as the toolset that
+# built them, so the build supplies the minimum instead of a constant.
+$installerProject = [IO.File]::ReadAllText(
+    (Join-Path $PSScriptRoot 'xucRunInstaller\xucRunInstaller.vcxproj'))
+if ([regex]::Matches($installerProject, [regex]::Escape(
+        'XUCRUN_VC_TOOLS_VERSION=$(VCToolsVersion);')).Count -ne 2 -or
+    -not $installerMain.Contains(
+        'L"-MinimumVcRuntimeVersion", MinimumVcRuntimeVersion') -or
+    -not $graphicalInstallerSource.Contains(
+        '[Parameter(Mandatory)][Version]$MinimumVcRuntimeVersion') -or
+    $graphicalInstallerSource -match '\$MinimumVcRuntimeVersion\s*=') {
+    throw 'The installer must take its minimum Visual C++ runtime version from the build toolset.'
+}
 $licenseText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'LICENSE'))
 $noticeText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'NOTICE'))
 if ($licenseText -notmatch '^\s*Apache License\r?\n\s*Version 2\.0, January 2004' -or
@@ -604,7 +771,7 @@ if ($licenseText -notmatch '^\s*Apache License\r?\n\s*Version 2\.0, January 2004
     $installDirectory = 'C:\Program Files\xucRun'
     $programDataDirectory = 'C:\ProgramData'
     $installerLogDirectory = 'C:\ProgramData\xucRun\InstallerLogs'
-    $minimumVcRuntimeVersion = '14.0.0.0'
+    $MinimumVcRuntimeVersion = '14.0.0.0'
     function Get-VcRuntimeStatusText { return 'Runtime' }
     function Get-CertificateStatusText { return 'Certificate' }
     function Get-InstallNoticeText { return 'Installation' }
@@ -801,8 +968,7 @@ if ($installButton.Enabled) {
         Kind = 'Existing'
         Certificate = [pscustomobject]@{ Hash = [byte[]]@(1) }
     }
-    $state = Get-TrayCompatibilityState -PackageProductVersion '1.2.3.4' `
-        -CertificateState $certificateState
+    $state = Get-TrayCompatibilityState -CertificateState $certificateState
     if ($state.Kind -ne 'NotInstalled') {
         throw 'Tray preflight must allow installation when Tray is absent.'
     }
@@ -811,16 +977,14 @@ if ($installButton.Enabled) {
         $script:trayTestFiles[$path] = $true
     }
     $script:registeredTrayVersion = '1.2.3.3'
-    $state = Get-TrayCompatibilityState -PackageProductVersion '1.2.3.4' `
-        -CertificateState $certificateState
-    if ($state.TextKey -ne 'TrayVersionMismatch') {
-        throw 'Tray preflight did not detect a registered version conflict.'
+    $state = Get-TrayCompatibilityState -CertificateState $certificateState
+    if ($state.Kind -ne 'Compatible') {
+        throw 'Tray preflight rejected a product-version difference before protocol validation.'
     }
 
     $script:registeredTrayVersion = '1.2.3.4'
     $script:trayTestFiles.Remove($trayFiles[2])
-    $state = Get-TrayCompatibilityState -PackageProductVersion '1.2.3.4' `
-        -CertificateState $certificateState
+    $state = Get-TrayCompatibilityState -CertificateState $certificateState
     if ($state.TextKey -ne 'TrayIncomplete') {
         throw 'Tray preflight did not detect an incomplete Tray installation.'
     }
@@ -830,16 +994,14 @@ if ($installButton.Enabled) {
         Kind = 'New'
         Certificate = $null
     }
-    $state = Get-TrayCompatibilityState -PackageProductVersion '1.2.3.4' `
-        -CertificateState $newCertificateState
+    $state = Get-TrayCompatibilityState -CertificateState $newCertificateState
     if ($state.TextKey -ne 'TraySignerUnavailable') {
         throw 'Tray preflight did not reject replacement of the Tray signer.'
     }
 
     $script:traySignatureStatus =
         [Management.Automation.SignatureStatus]::NotSigned
-    $state = Get-TrayCompatibilityState -PackageProductVersion '1.2.3.4' `
-        -CertificateState $certificateState
+    $state = Get-TrayCompatibilityState -CertificateState $certificateState
     if ($state.TextKey -ne 'TraySignatureInvalid') {
         throw 'Tray preflight did not reject an invalid Tray signature.'
     }
@@ -847,15 +1009,13 @@ if ($installButton.Enabled) {
     $script:traySignatureStatus =
         [Management.Automation.SignatureStatus]::Valid
     $script:traySignerHash = [byte[]]@(2)
-    $state = Get-TrayCompatibilityState -PackageProductVersion '1.2.3.4' `
-        -CertificateState $certificateState
+    $state = Get-TrayCompatibilityState -CertificateState $certificateState
     if ($state.TextKey -ne 'TraySignerMismatch') {
         throw 'Tray preflight did not detect a signer conflict.'
     }
 
     $script:traySignerHash = [byte[]]@(1)
-    $state = Get-TrayCompatibilityState -PackageProductVersion '1.2.3.4' `
-        -CertificateState $certificateState
+    $state = Get-TrayCompatibilityState -CertificateState $certificateState
     if ($state.Kind -ne 'Compatible') {
         throw 'Tray preflight rejected a complete matching Tray installation.'
     }
@@ -1019,13 +1179,138 @@ foreach ($contract in @(
     'function Assert-TrayCompatibleWithCorePackage',
     'Assert-TrayCompatibleWithCorePackage `',
     '-ProductVersion $packageProductVersion `',
+    '-PackageBrokerPath $packageBroker.Path `',
     '-SignerSha256 $signerSha256',
+    'function Get-BrokerProtocolVersion',
+    'BrokerProtocolVersion',
+    'XUCRUN_TRAY_PROTOCOL_COMPATIBILITY=',
     '$selectedLanguage = if ($Language) {',
     "else {`r`n    'auto'`r`n}"
 )) {
     if (-not $machineSource.Contains($contract)) {
         throw "The manual installer Tray compatibility contract is missing: $contract"
     }
+}
+foreach ($contract in @(
+    '$installationContractVersion = 7',
+    'QuietUninstallString',
+    '-Uninstall -NoSuccessDialog'
+)) {
+    if (-not $machineSource.Contains($contract)) {
+        throw "Core machine installer is missing quiet uninstall contract '$contract'."
+    }
+}
+$uninstallBranch = $machineAst.Find({
+    param($node)
+    $node -is [Management.Automation.Language.IfStatementAst] -and
+    $node.Clauses[0].Item1.Extent.Text -eq '$Uninstall' -and
+    $node.Extent.Text.Contains('Write-UninstallDiagnostic')
+}, $false)
+if (-not $uninstallBranch) {
+    throw 'Core machine installer uninstall failure handling was not found.'
+}
+foreach ($noSuccessDialog in @($true, $false)) {
+    $uninstallCalls = [Collections.Generic.List[string]]::new()
+    $uninstallFailure = $null
+    try {
+        & ([scriptblock]::Create(@"
+param(`$NoSuccessDialog, `$uninstallCalls)
+`$Uninstall = `$true
+function Test-Administrator { `$true }
+function Assert-SupportedPowerShell { throw 'Simulated uninstall failure.' }
+function Write-UninstallDiagnostic { `$uninstallCalls.Add('log'); return 'log' }
+function Show-UninstallFailure { `$uninstallCalls.Add('dialog') }
+$($uninstallBranch.Extent.Text)
+"@)) $noSuccessDialog $uninstallCalls
+    }
+    catch {
+        $uninstallFailure = $_
+    }
+    $expectedUninstallCalls = if ($noSuccessDialog) { 'log' } else { 'log dialog' }
+    if (-not $uninstallFailure -or
+        $uninstallFailure.Exception.Message -cne 'Simulated uninstall failure.' -or
+        ($uninstallCalls -join ' ') -cne $expectedUninstallCalls) {
+        throw 'A failed Core uninstall must always write its log and keep its error.'
+    }
+}
+$elevatedUninstallFunction = $machineAst.Find({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+    $node.Name -eq 'Invoke-ElevatedUninstall'
+}, $false)
+if (-not $elevatedUninstallFunction) {
+    throw 'Core installer elevation request was not found.'
+}
+# The directory name contains spaces because the installed script path does.
+$elevationTestRoot = Join-Path ([IO.Path]::GetTempPath()) (
+    'xucRun Uninstall Elevation Test ' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $elevationTestRoot | Out-Null
+try {
+    # The branch ends with exit, so each case runs in its own process.
+    $elevationRecord = Join-Path $elevationTestRoot 'record.txt'
+    $elevationScript = Join-Path $elevationTestRoot 'case.ps1'
+    $elevationTestHost = (Get-Process -Id $PID).Path
+    [IO.File]::WriteAllText($elevationScript, @"
+param([switch]`$NoElevation)
+# The uninstall error would otherwise be written to the error stream.
+trap { exit 5 }
+`$Uninstall = `$true
+`$NoSuccessDialog = `$true
+function Test-Administrator { `$false }
+function Invoke-ElevatedUninstall {
+    [IO.File]::WriteAllText('$elevationRecord', 'requested')
+    return 7
+}
+function Assert-SupportedPowerShell { }
+function Assert-Administrator { throw 'Not elevated.' }
+function Write-UninstallDiagnostic { return 'log' }
+$($uninstallBranch.Extent.Text)
+exit 3
+"@)
+    & $elevationTestHost -NoProfile -ExecutionPolicy Bypass `
+        -File $elevationScript | Out-Null
+    if ($LASTEXITCODE -ne 7 -or
+        -not (Test-Path -LiteralPath $elevationRecord -PathType Leaf)) {
+        throw 'A Core uninstall without administrator privileges must request them and return that result.'
+    }
+    Remove-Item -LiteralPath $elevationRecord -Force
+    & $elevationTestHost -NoProfile -ExecutionPolicy Bypass `
+        -File $elevationScript -NoElevation | Out-Null
+    if ($LASTEXITCODE -ne 5 -or (Test-Path -LiteralPath $elevationRecord)) {
+        throw 'NoElevation must keep a Core uninstall from requesting administrator privileges.'
+    }
+    # A real request shows the Windows elevation prompt unless this test
+    # already runs elevated, so the relaunch itself is exercised only then.
+    $elevationTestPrincipal = [Security.Principal.WindowsPrincipal]::new(
+        [Security.Principal.WindowsIdentity]::GetCurrent())
+    if ($elevationTestPrincipal.IsInRole(
+            [Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        [IO.File]::WriteAllText($elevationScript, @"
+param([switch]`$Uninstall, [switch]`$NoSuccessDialog, [switch]`$NoElevation)
+if (`$NoElevation) {
+    [IO.File]::WriteAllText('$elevationRecord',
+        "`$([bool]`$Uninstall) `$([bool]`$NoSuccessDialog)")
+    exit 9
+}
+`$systemDirectory = [Environment]::GetFolderPath(
+    [Environment+SpecialFolder]::System)
+$($elevatedUninstallFunction.Extent.Text)
+exit (Invoke-ElevatedUninstall)
+"@)
+        & $elevationTestHost -NoProfile -ExecutionPolicy Bypass `
+            -File $elevationScript -Uninstall -NoSuccessDialog | Out-Null
+        if ($LASTEXITCODE -ne 9 -or
+            -not (Test-Path -LiteralPath $elevationRecord -PathType Leaf) -or
+            [IO.File]::ReadAllText($elevationRecord) -cne 'True True') {
+            throw 'The elevated Core uninstall must receive the switches and return its exit code.'
+        }
+    }
+}
+finally {
+    Remove-Item -LiteralPath $elevationTestRoot -Recurse -Force
+    # The expected nonzero exit codes of these cases must not become the
+    # result of a caller that evaluates the last exit code.
+    $global:LASTEXITCODE = 0
 }
 $packageSignatureIndex =
     $machineSource.IndexOf('$signerSha256 = Assert-ConsistentPackageSignatures')

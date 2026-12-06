@@ -24,6 +24,7 @@ namespace xucrun::runtime_info
 		std::wstring configurationPath;
 		std::wstring clientLogging;
 		std::wstring maintenanceScript;
+		std::wstring brokerProtocolVersion;
 	};
 
 	RuntimeInfo Collect(const std::wstring& maintenanceScriptPath = {});

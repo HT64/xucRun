@@ -13,7 +13,8 @@ verifies files, metadata, signatures, broker authorization, registry entries,
 language, system PATH, the absence of staging remnants, and the client
 information command. It repeats the
 installation to test update behavior and legal-file migration, verifies that an installed Tray add-on
-blocks removal, then uninstalls and confirms that product data and the test
+blocks removal and that this failure without dialogs writes a diagnostic log,
+then uninstalls and confirms that product data and the test
 certificate are gone. Best-effort cleanup runs after success or failure.
 
 .PARAMETER PackageDirectory
@@ -286,8 +287,8 @@ function Assert-InstalledState {
         Assert-Condition (
             $versionInfo.CompanyName -eq 'HT64' -and
             $versionInfo.LegalCopyright -eq $expectedCopyright -and
-            $versionInfo.FileVersion -eq '0.9.2.0' -and
-            $versionInfo.ProductVersion -eq '0.9.2.0' -and
+            $versionInfo.FileVersion -eq '0.9.2.1' -and
+            $versionInfo.ProductVersion -eq '0.9.2.1' -and
             -not [string]::IsNullOrWhiteSpace($versionInfo.FileDescription) -and
             $versionInfo.OriginalFilename -eq $entry.OriginalFilename) `
             "Installed file metadata is incomplete: $($entry.Path)"
@@ -335,10 +336,10 @@ function Assert-InstalledState {
         [string]$uninstallKey.GetValue('DisplayName', '') -eq 'xucRun') `
         'The uninstall DisplayName is not xucRun.'
     Assert-Condition (
-        [string]$uninstallKey.GetValue('DisplayVersion', '') -eq '0.9.2.0') `
-        'The uninstall DisplayVersion is not 0.9.2.0.'
+        [string]$uninstallKey.GetValue('DisplayVersion', '') -eq '0.9.2.1') `
+        'The uninstall DisplayVersion is not 0.9.2.1.'
     Assert-Condition (
-        [int]$uninstallKey.GetValue('InstallationContractVersion', 0) -eq 6) `
+        [int]$uninstallKey.GetValue('InstallationContractVersion', 0) -eq 7) `
         'The installation contract version is missing or invalid.'
     Assert-Condition (
         [string]$uninstallKey.GetValue('InstallDate', '') -match '^\d{8}$') `
@@ -561,6 +562,9 @@ try {
     $installedTray = Join-Path $installDirectory 'xucRunTray.exe'
     Set-Content -LiteralPath $installedTray -Encoding Ascii -Value 'test'
     New-Item -Path $trayUninstallRegistryPath -Force | Out-Null
+    $uninstallLogDirectory = Join-Path $brokerStoreDirectory 'InstallerLogs'
+    $uninstallLogCount = @(Get-ChildItem -LiteralPath $uninstallLogDirectory `
+        -Filter 'xucRun-Uninstall-*.log' -ErrorAction SilentlyContinue).Count
     $trayBlockedUninstall = $null
     try {
         & $installedInstaller -Uninstall -NoSuccessDialog
@@ -579,6 +583,11 @@ try {
         $trayBlockedUninstall.Exception.Message -match
         'xucRun Tray (ist noch|is still) installed') `
         'Blocked uninstall did not explain that xucRun Tray must be removed first.'
+    Assert-Condition (
+        @(Get-ChildItem -LiteralPath $uninstallLogDirectory `
+            -Filter 'xucRun-Uninstall-*.log' -ErrorAction SilentlyContinue).Count -eq
+        $uninstallLogCount + 1) `
+        'A failed uninstall without dialogs did not write its diagnostic log.'
     Assert-InstalledState
 
     & $installedInstaller -Uninstall -NoSuccessDialog

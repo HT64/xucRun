@@ -77,10 +77,10 @@ Programmsprache und Maschinen-PATH ausgewählt werden.
 
 ![Grafischer xucRun-Installer](images/installer.png)
 
-Bei jeder Installation und Aktualisierung müssen die Benutzer den Lizenzbedingungen zustimmen und
-bestätigen, dass sie die Sicherheitsinformationen verstanden haben. Lizenztext, rechtliche
-Hinweise sowie die Informationen der README zu Projektstatus und Sicherheit stehen auf getrennten
-Registerkarten auch offline zur Verfügung. Ein Link öffnet die README.
+Bei jeder grafischen Installation und Aktualisierung müssen die Benutzer den Lizenzbedingungen
+zustimmen und bestätigen, dass sie die Sicherheitsinformationen verstanden haben. Lizenztext,
+rechtliche Hinweise sowie die Sicherheitshinweise der README stehen auf getrennten Registerkarten
+auch offline zur Verfügung. Ein Link öffnet die README.
 
 Die Oberfläche zeigt außerdem an, ob Windows-UAC systemweit aktiviert ist und ob der
 Administratorbestätigungsmodus für das integrierte Konto `Administrator` aktiviert ist. Ist eine
@@ -91,9 +91,39 @@ nicht.
 Bei einer vorhandenen Installation zeigt die Oberfläche deren registrierte Version und den
 Zeitpunkt der Installation beziehungsweise letzten Aktualisierung an.
 
-Fehlt Microsoft Visual C++ Redistributable v14 für x64, bietet der Installer den Download über den
-offiziellen Microsoft-Link oder die Auswahl einer vorhandenen `vc_redist.x64.exe` an. Vor der
-Ausführung prüft er Microsoft-Signatur und Originaldateiname.
+Fehlt Microsoft Visual C++ Redistributable v14 für x64 oder ist es zu alt, bietet der Installer
+den Download über den offiziellen Microsoft-Link oder die Auswahl einer vorhandenen
+`vc_redist.x64.exe` an. Vor der Ausführung prüft er Microsoft-Signatur, Originaldateiname und
+Version. Die erforderliche Mindestversion richtet sich nach den Buildwerkzeugen, mit denen die
+jeweilige xucRun-Version erstellt wurde; eine Aktualisierung von xucRun kann deshalb eine neuere
+Runtime erfordern. Der Installer zeigt die von ihm verlangte Version an.
+
+## Unbeaufsichtigte Installation
+
+Paketmanager und Skripte können den Installer ohne interaktive Fenster starten:
+
+```powershell
+.\xucRun-Installer-<Version>-x64.exe /silent
+```
+
+Der Silent-Modus führt dieselben Prüfungen von PowerShell-Host, Paket, Signaturen, Runtime,
+Tray-Kompatibilität und Installation wie der grafische Ablauf aus. Er wählt nach der normalen
+deterministischen Reihenfolge des Installers die erste unterstützte maschinenweite
+PowerShell-Installation, verwendet die automatische Programmsprache und fügt das
+xucRun-Verzeichnis zum Maschinen-PATH hinzu. Fehlt die benötigte Microsoft Visual C++ Runtime x64
+oder ist sie zu alt, wird sie ausschließlich über den fest hinterlegten offiziellen
+Microsoft-Link heruntergeladen, signaturgeprüft und ohne Rückfrage installiert. Erfordert die
+Installation der Runtime einen Neustart, schließt der Installer die Installation dennoch ab und
+endet mit Exitcode 3010. Fehler meldet der Installer über den Prozess-Exitcode und vermerkt sie im
+Diagnoseprotokoll `xucRun-Installer.log` im temporären Verzeichnis (`%TEMP%`) des Kontos, unter dem
+er läuft; Meldungsfenster erscheinen nicht. Mit dem Start von `/silent` bestätigt der Aufrufer
+unbeaufsichtigt die mitgelieferten Lizenzbedingungen und Sicherheitsinformationen.
+
+Neben `/silent` kennt der Installer nur noch die Hilfe: Mit `/?`, `/help`, `-?`, `-h` oder
+`--help` zeigt er seine
+Aufrufparameter in einem Fenster an, ohne etwas zu installieren. Auch dafür fragt Windows zuerst
+nach Administratorrechten. Jeden anderen Parameter weist der Installer ohne Meldung mit
+Exitcode 87 zurück.
 
 ## Lokale Signierung und Vertrauen
 
@@ -221,16 +251,19 @@ PowerShell-Installation gewählt. Wurde sie bereits entfernt oder verschoben, re
 Installerlauf den gespeicherten Pfad und den Deinstallationsbefehl. Mindestens eine unterstützte
 PowerShell-Installation muss verfügbar sein.
 
-Bei einer erneuten Installation derselben xucRun-Version kann das separat installierte optionale
+Bei einer Installation oder Aktualisierung von xucRun kann das separat installierte optionale
 [xucRun-Tray-Add-on](https://github.com/HT64/xucRun-Tray/blob/main/docs/de/INSTALLATION.md)
-installiert bleiben, wenn seine
-registrierte Version, Dateiversion und Signierer weiterhin exakt zum Core-Paket passen. Vor einem
-Versionswechsel muss es über seinen eigenen Windows-Deinstallationseintrag entfernt werden. Nach
-dem xucRun-Update kann anhand der verlinkten Tray-Installationsanleitung eine Tray-Version mit exakt
-derselben vierteiligen Version installiert werden.
-Der grafische Installer zeigt diese Kompatibilität bereits vor Beginn der Installation an und
-deaktiviert die Installation bei einem erkannten Konflikt. Das Installationsskript prüft sie
-unmittelbar vor jeder Installation erneut; dies gilt auch beim manuellen Aufruf.
+installiert bleiben, wenn seine Dateien vollständig sind und denselben Signierer verwenden. Das
+Installationsskript vergleicht unmittelbar vor jeder Installation, auch beim manuellen Aufruf, die
+registrierte Broker-Protokollversion des Tray mit der des neuen Core. Bei einer Abweichung wird
+Core aktualisiert; der Broker weist die Anfragen des installierten Tray dann zurück, sodass
+Statusabfrage und Tray-Aktionen nicht funktionieren, bis gemäß der verlinkten Anleitung ein
+kompatibles Tray-Release installiert ist. Hat eine ältere Tray-Installation noch keine
+Protokollversion registriert, übernimmt das Skript sie vom installierten xucRun derselben Version;
+weichen die Versionen dieses Tray und des installierten xucRun voneinander ab, bricht es ab und
+verlangt, xucRun Tray vor der Aktualisierung zu entfernen. Der
+grafische Installer lehnt unvollständige, unregistrierte oder abweichend signierte
+Tray-Installationen bereits vor Beginn der Installation ab.
 War der Brokerdienst vor der erneuten Installation aktiv, startet ihn der Installer nach dem
 Dateiaustausch automatisch wieder und stellt damit seinen vorherigen Laufzustand wieder her. Ein
 zuvor gestoppter oder deaktivierter Brokerdienst bleibt gestoppt beziehungsweise deaktiviert.
@@ -249,6 +282,13 @@ $powerShell = (Get-Process -Id $PID).Path
   -Uninstall
 ```
 
+Für eine unbeaufsichtigte Entfernung wird `-NoSuccessDialog` ergänzt. Der registrierte
+`QuietUninstallString` verwendet diese Option automatisch, sodass Paketmanager xucRun ohne
+Bestätigung sowie ohne Erfolgs- oder Fehlerdialoge deinstallieren können. In beiden Fällen fordert
+die Deinstallation die erforderlichen Administratorrechte selbst über die Windows-UAC an, wenn sie
+ohne sie gestartet wird; diese Abfrage erscheint auch bei einer unbeaufsichtigten Entfernung. Wird
+sie abgelehnt, bleibt die Installation unverändert, und die Deinstallation endet mit einem Fehler.
+
 Verwenden Sie die Anleitung zur [manuellen Entfernung](MANUAL_REMOVAL.md) nur, wenn die normale
 Deinstallation nicht verfügbar ist oder nicht abgeschlossen werden kann. Sie dokumentiert die vom
 Verfahren erfassten xucRun-eigenen Artefakte und erhält die erforderliche Reihenfolge, in der die
@@ -266,10 +306,11 @@ bleiben Installation und Daten unverändert. Separat erzeugte, individuell benan
 Testzertifikate werden nicht entfernt.
 
 Ein Fehler der normalen Deinstallation wird auch beim Start über **Installierte Apps** in einem
-sichtbaren Dialog angezeigt. Das technische Diagnoseprotokoll wird nach Möglichkeit unter
-`%ProgramData%\xucRun\InstallerLogs` geschrieben und sein konkreter Pfad im Dialog angezeigt. Das
-Protokoll enthält Fehler-, Skript- und Systeminformationen, aber keine gespeicherten Kennwörter.
-Eine später erfolgreiche Core-Deinstallation entfernt auch diese Protokolle.
+sichtbaren Dialog angezeigt, der den konkreten Pfad des technischen Diagnoseprotokolls nennt.
+Dieses Protokoll wird nach Möglichkeit unter `%ProgramData%\xucRun\InstallerLogs` geschrieben,
+auch bei einer unbeaufsichtigten Entfernung, die keinen Dialog anzeigt. Es enthält Fehler-, Skript-
+und Systeminformationen, aber keine gespeicherten Kennwörter. Eine später erfolgreiche
+Core-Deinstallation entfernt auch diese Protokolle.
 
 Vor der xucRun-Deinstallation muss das optionale Tray-Add-on entfernt werden. Solange es
 installiert ist, entfernt die Core-Deinstallation keine Bestandteile oder gespeicherten Daten und

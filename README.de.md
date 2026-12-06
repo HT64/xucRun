@@ -75,9 +75,9 @@ Installation richtet einen Windows-Dienst, geschützte Zugriffsrechte und ein re
 Zertifikat für das Vertrauen zwischen den Komponenten ein.
 
 Die [Installationsanleitung](docs/de/INSTALLATION.md) beschreibt den empfohlenen grafischen
-Installer, die unterstützte skriptbasierte Alternative, geeignete PowerShell-Installationen und
-deren Auswahl sowie Paketprüfung, Voraussetzungen, Aktualisierung, Tray-Kompatibilität und
-Deinstallation.
+Installer, die unbeaufsichtigte Installation, die unterstützte skriptbasierte Alternative,
+geeignete PowerShell-Installationen und deren Auswahl sowie Paketprüfung, Voraussetzungen,
+Aktualisierung, Tray-Kompatibilität und Deinstallation.
 
 ## Erster Start
 
@@ -184,7 +184,7 @@ xucRun hält das Zielprogramm und seine Argumente über die erforderlichen Proze
 getrennt; der Aufruf benötigt keine verschachtelte Befehlszeile für eine Werkzeugkette aus
 Kontowechsel und Rechteerhöhung.
 
-Auch grafische Programme mit mehreren strukturierten Parametern können direkt gestartet werden,
+Auch grafische Programme mit mehreren strukturierten Argumenten können direkt gestartet werden,
 beispielsweise [Total Commander](https://www.ghisler.com/deutsch.htm) mit vorgegebenen
 Panelpfaden:
 
@@ -314,7 +314,8 @@ die Prüfungen, Schutzmaßnahmen und verbleibenden Grenzen.
 Das separat installierte [xucRun-Tray-Add-on](https://github.com/HT64/xucRun-Tray) bietet
 Statusinformationen und schnellen Zugriff auf häufige Verwaltungsfunktionen. xucRun und sein
 Broker bleiben ohne installiertes oder laufendes Tray vollständig nutzbar. Core- und Tray-Version
-müssen exakt übereinstimmen.
+sind kompatibel, wenn sie dieselbe Broker-Protokollversion verwenden; `xucrun /info` und
+`xucRunTray /info` zeigen sie für die installierten Programme an.
 
 ## Projekthintergrund
 

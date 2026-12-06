@@ -3,11 +3,43 @@
 **Sprache:** [English](CHANGELOG.md) | Deutsch
 
 Dieses Änderungsprotokoll beschreibt ausschließlich Änderungen, die für Anwender von xucRun
-relevant sind. Interne Entwicklungs-, Export- und Veröffentlichungsabläufe werden nicht
+relevant sind. Interne Entwicklungs- und Veröffentlichungsabläufe werden nicht
 aufgeführt.
 
-Die Versionskennzeichnung `0.x.x.x` ist keine Qualitätsbewertung. Sie wird beibehalten, bis mehr
-praktische Erfahrungen und Rückmeldungen aus anderen Benutzerumgebungen vorliegen.
+Die Versionskennzeichnung `0.x.x.x` ist keine Qualitätsbewertung.
+
+## [0.9.2.1] - 2026-12-06
+
+### Hinzugefügt
+
+- Der Installer unterstützt mit `/silent` eine unbeaufsichtigte Installation ohne Fenster, wie sie
+  Paketmanager und Skripte benötigen. Dabei verwendet er die dokumentierten Standardoptionen,
+  meldet Fehler über den Exitcode und vermerkt sie in einem Diagnoseprotokoll. Zusätzlich
+  registriert er eine dialogfreie Deinstallation, die Fehler ebenfalls protokolliert. Mit `/?`,
+  `/help`, `-?`, `-h` oder `--help` zeigt er seine Aufrufparameter an.
+- `xucrun /info` zeigt die Broker-Protokollversion an, die über die Kompatibilität mit xucRun Tray
+  entscheidet.
+
+### Geändert
+
+- Die Laufzeitkompatibilität von xucRun und xucRun Tray richtet sich jetzt nach der
+  Broker-Protokollversion statt nach einer exakt übereinstimmenden Produktversion. Dadurch können
+  kompatible Versionen von xucRun und xucRun Tray unabhängig voneinander aktualisiert werden.
+  Ändert ein xucRun-Update das Protokoll, bleibt das installierte Tray erhalten. Der Broker weist
+  seine Anfragen jedoch bis zur Installation einer kompatiblen Tray-Version zurück, sodass
+  Statusabfrage und Tray-Aktionen in dieser Zeit nicht funktionieren.
+- Der Installer verlangt die Microsoft Visual C++ Runtime x64 jetzt mindestens in der Version der
+  Buildwerkzeuge, mit denen die jeweilige xucRun-Version erstellt wurde, statt in einer fest
+  hinterlegten Version. Eine Aktualisierung von xucRun kann deshalb eine neuere Runtime erfordern;
+  der Installer bietet sie wie bisher an.
+- Die Deinstallation fordert die erforderlichen Administratorrechte jetzt selbst über die
+  Windows-UAC an, wenn sie ohne sie gestartet wird.
+### Behoben
+
+- Fehlermeldungen eines fehlgeschlagenen Installationsschritts zeigt der Installer mit korrekten
+  Umlauten und ohne Steuerzeichen an.
+- `xucrun /audit` beanstandet es nicht mehr, wenn für xucRun Tray kein Autostart eingerichtet ist.
+  Vorhandene Autostartaufgaben prüft die Diagnose weiterhin.
 
 ## [0.9.2.0] - 2026-12-04
 
@@ -335,6 +367,7 @@ mehr verwendet werden.
   Der grafische Installer prüft diese Voraussetzung und bietet bei Bedarf den offiziellen
   Microsoft-Download an.
 
+[0.9.2.1]: https://github.com/HT64/xucRun/releases/tag/v0.9.2.1
 [0.9.2.0]: https://github.com/HT64/xucRun/releases/tag/v0.9.2.0
 [0.9.1.10]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.10
 [0.9.1.9]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.9

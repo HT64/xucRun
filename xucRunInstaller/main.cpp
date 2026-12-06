@@ -7,6 +7,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -17,6 +18,18 @@
 
 namespace
 {
+#ifndef XUCRUN_VC_TOOLS_VERSION
+#error The project must define XUCRUN_VC_TOOLS_VERSION as the MSVC toolset version.
+#endif
+#define XUCRUN_WIDE_TEXT(value) L"" #value
+#define XUCRUN_EXPANDED_WIDE_TEXT(value) XUCRUN_WIDE_TEXT(value)
+    // The packaged programs need a Visual C++ runtime at least as recent as
+    // the toolset that built them, so the build supplies that version.
+    constexpr wchar_t MinimumVcRuntimeVersion[] =
+        XUCRUN_EXPANDED_WIDE_TEXT(XUCRUN_VC_TOOLS_VERSION) L".0";
+#undef XUCRUN_EXPANDED_WIDE_TEXT
+#undef XUCRUN_WIDE_TEXT
+
     struct PayloadFile
     {
         int resourceId;
@@ -114,20 +127,75 @@ namespace
             throw std::runtime_error("An embedded installer file could not be extracted.");
     }
 
-    DWORD RunInstallerGui(const std::filesystem::path& packageDirectory)
+    DWORD RunInstaller(
+        const std::filesystem::path& packageDirectory, bool silent)
     {
         const std::filesystem::path guiScript = packageDirectory / L"Installer-Gui.ps1";
         const std::filesystem::path powershell =
-            xucrun::powershell_host::Select(L"xucRun Installer", true);
+            xucrun::powershell_host::Select(L"xucRun Installer", !silent);
         if (powershell.empty())
             return ERROR_INSTALL_USEREXIT;
+        std::vector<std::wstring> arguments = {
+            L"-PackageDirectory", packageDirectory.wstring(),
+            L"-PowerShellPath", powershell.wstring(),
+            L"-MinimumVcRuntimeVersion", MinimumVcRuntimeVersion
+        };
+        if (silent)
+            arguments.emplace_back(L"-Silent");
         return xucrun::powershell_host::RunScript(
-            powershell, guiScript,
+            powershell, guiScript, arguments, packageDirectory);
+    }
+
+    bool IsHelpArgument(const wchar_t* argument)
+    {
+        for (const wchar_t* name : { L"/?", L"/help", L"-?", L"-h", L"--help" })
+        {
+            if (_wcsicmp(argument, name) == 0)
+                return true;
+        }
+        return false;
+    }
+
+    void ShowHelp()
+    {
+        xucrun::powershell_host::ShowInformation(
+            L"xucRun Installer",
             {
-                L"-PackageDirectory", packageDirectory.wstring(),
-                L"-PowerShellPath", powershell.wstring()
+                L"Aufrufparameter des xucRun-Installers",
+                L"Ohne Parameter\n"
+                L"Startet die grafische Installation.\n\n"
+                L"/silent\n"
+                L"Installiert oder aktualisiert xucRun ohne Fenster. Der Installer "
+                L"verwendet die automatische Programmsprache, fügt das "
+                L"xucRun-Verzeichnis zum Maschinen-PATH hinzu und installiert bei "
+                L"Bedarf die Microsoft Visual C++ Runtime x64. Der Aufruf bestätigt "
+                L"die mitgelieferten Lizenzbedingungen und Sicherheitsinformationen.\n\n"
+                L"/?, /help, -?, -h oder --help\n"
+                L"Zeigt diese Hilfe an.\n\n"
+                L"Deinstallation\n"
+                L"xucRun wird über „Installierte Apps“ in Windows deinstalliert. Der "
+                L"Installer hat dafür keinen Parameter.\n\n"
+                L"Exitcode 0 bedeutet Erfolg, 3010 Erfolg mit erforderlichem Neustart. "
+                L"Jeder andere Wert bedeutet einen Fehler oder Abbruch."
             },
-            packageDirectory);
+            {
+                L"Parameters of the xucRun installer",
+                L"No parameter\n"
+                L"Starts the graphical installation.\n\n"
+                L"/silent\n"
+                L"Installs or updates xucRun without windows. The installer uses the "
+                L"automatic application language, adds the xucRun directory to the "
+                L"machine PATH, and installs the Microsoft Visual C++ x64 runtime if "
+                L"required. Using this parameter acknowledges the bundled license "
+                L"terms and security information.\n\n"
+                L"/?, /help, -?, -h, or --help\n"
+                L"Shows this help.\n\n"
+                L"Uninstalling\n"
+                L"xucRun is uninstalled through \"Installed apps\" in Windows. The "
+                L"installer has no parameter for this.\n\n"
+                L"Exit code 0 means success, 3010 success with a required restart. "
+                L"Any other value means a failure or cancellation."
+            });
     }
 
 }
@@ -138,6 +206,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int)
     if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32))
         return ERROR_INSTALL_FAILURE;
     std::filesystem::path temporaryDirectory;
+    bool silent = false;
     try
     {
         if (commandLine && *commandLine)
@@ -147,13 +216,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int)
                 CommandLineToArgvW(GetCommandLineW(), &argumentCount);
             if (!arguments)
                 throw std::system_error(GetLastError(), std::system_category());
-            const bool probe = argumentCount == 2 &&
+            const bool oneArgument = argumentCount == 2;
+            const bool probe = oneArgument &&
                 _wcsicmp(arguments[1], L"--probe") == 0;
+            const bool help = oneArgument && IsHelpArgument(arguments[1]);
+            silent = oneArgument && _wcsicmp(arguments[1], L"/silent") == 0;
             LocalFree(arguments);
-            if (!probe)
+            if (help)
+            {
+                ShowHelp();
+                return ERROR_SUCCESS;
+            }
+            if (!probe && !silent)
                 return ERROR_INVALID_PARAMETER;
-            xucrun::powershell_host::Select(L"", false);
-            return ERROR_SUCCESS;
+            if (probe)
+            {
+                xucrun::powershell_host::Select(L"", false);
+                return ERROR_SUCCESS;
+            }
         }
 
         temporaryDirectory = CreateTemporaryDirectory();
@@ -171,10 +251,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int)
         };
         for (const PayloadFile& payload : payloadFiles)
             ExtractResource(temporaryDirectory, payload);
-        const DWORD exitCode = RunInstallerGui(temporaryDirectory);
+        const DWORD exitCode = RunInstaller(temporaryDirectory, silent);
         const std::wstring cleanupWarning = RemoveTemporaryDirectory(temporaryDirectory);
         if (!cleanupWarning.empty())
         {
+            if (silent)
+                return ERROR_INSTALL_FAILURE;
             MessageBoxW(nullptr, cleanupWarning.c_str(), L"xucRun Installer",
                 MB_OK | MB_ICONWARNING);
         }
@@ -188,8 +270,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int)
         const std::wstring cleanupWarning = RemoveTemporaryDirectory(temporaryDirectory);
         if (!cleanupWarning.empty())
             message += L"\n\n" + cleanupWarning;
-        MessageBoxW(nullptr, message.c_str(), L"xucRun Installer",
-            MB_OK | MB_ICONERROR);
+        if (!silent)
+        {
+            MessageBoxW(nullptr, message.c_str(), L"xucRun Installer",
+                MB_OK | MB_ICONERROR);
+        }
         return ERROR_INSTALL_FAILURE;
     }
 }

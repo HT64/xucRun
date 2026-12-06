@@ -126,4 +126,4 @@ mechanisms.
 
 For users who instead want to avoid entering passwords repeatedly while retaining more precise
 control than `runas /savecred` provides over which programs may use stored credentials and
-administrative privileges, xucRun provides a freely available solution.
+administrator privileges, xucRun provides a freely available solution.

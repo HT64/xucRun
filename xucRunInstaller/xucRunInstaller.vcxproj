@@ -54,7 +54,9 @@ Approach: Configures the target inputs and x64 Debug and Release settings throug
     <ClCompile>
       <WarningLevel>Level4</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_DEBUG;UNICODE;_UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ControlFlowGuard>Guard</ControlFlowGuard>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <PreprocessorDefinitions>_DEBUG;UNICODE;_UNICODE;XUCRUN_VC_TOOLS_VERSION=$(VCToolsVersion);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
@@ -83,7 +85,8 @@ Approach: Configures the target inputs and x64 Debug and Release settings throug
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>NDEBUG;UNICODE;_UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ControlFlowGuard>Guard</ControlFlowGuard>
+      <PreprocessorDefinitions>NDEBUG;UNICODE;_UNICODE;XUCRUN_VC_TOOLS_VERSION=$(VCToolsVersion);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
@@ -135,6 +138,10 @@ Approach: Configures the target inputs and x64 Debug and Release settings throug
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <!-- The installer requires a Visual C++ runtime at least as recent as this toolset. -->
+  <Target Name="RequireVcToolsVersion" BeforeTargets="ClCompile">
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(VCToolsVersion)', '^\d+\.\d+\.\d+$'))" Text="The MSVC toolset version '$(VCToolsVersion)' is not a three-part version; the installer derives its minimum Visual C++ runtime version from it." />
+  </Target>
   <Target Name="ForceEmbeddedResourceCompilation" BeforeTargets="ResourceCompile">
     <Delete Files="$(IntDir)Installer.res" />
   </Target>

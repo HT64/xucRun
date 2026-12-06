@@ -24,4 +24,17 @@ namespace xucrun::powershell_host
 		const std::filesystem::path& script,
 		const std::vector<std::wstring>& arguments,
 		const std::filesystem::path& workingDirectory = {});
+
+	// Texts of an informational bootstrap dialog in one language.
+	struct DialogText
+	{
+		const wchar_t* instruction;
+		const wchar_t* content;
+	};
+
+	// Shows a native information dialog in German or English, following the
+	// display language of the interactive user like the selection dialog.
+	void ShowInformation(
+		const std::wstring& dialogTitle,
+		const DialogText& german, const DialogText& english);
 }

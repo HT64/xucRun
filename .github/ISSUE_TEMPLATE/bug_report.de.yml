@@ -37,10 +37,14 @@ body:
       label: xucRun Tray installiert?
       options:
         - "Nein"
-        - "Ja, gleiche Version wie xucRun"
-        - "Ja, andere Version"
+        - "Ja"
     validations:
       required: true
+  - type: input
+    id: tray-version
+    attributes:
+      label: xucRun-Tray-Version
+      description: Nur bei installiertem xucRun Tray. Wird in der Tray-Informationsansicht oder im Tooltip des Symbols angezeigt, zum Beispiel `0.9.1.8`.
   - type: dropdown
     id: account-scenario
     attributes:

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "BuildVersion.h"
+#include "BrokerContracts.h"
 #include "ClientAccountIdentity.h"
 #include "ClientImageTrust.h"
 #include "DocumentationNameMapping.h"
@@ -135,6 +136,7 @@ namespace xucrun::runtime_info
 			std::to_wstring(VERSION_MINOR) + L"." +
 			std::to_wstring(VERSION_PATCH) + L"." +
 			std::to_wstring(BUILD_NUMBER);
+		info.brokerProtocolVersion = std::to_wstring(broker::ProtocolVersion);
 		info.executablePath = ValueOrUnavailable(GetExecutablePath());
 		info.copyright = info.executablePath ==
 			localization::GetText(localization::TextId::ValueNotAvailable)
@@ -221,6 +223,6 @@ namespace xucrun::runtime_info
 				info.signerValidFrom, info.signerValidUntil,
 				info.account, info.sid, info.elevation,
 				info.configurationPath, info.clientLogging,
-				info.maintenanceScript });
+				info.maintenanceScript, info.brokerProtocolVersion });
 	}
 }

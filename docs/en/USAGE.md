@@ -119,7 +119,7 @@ privilege context:
 PS D:\Example\Project> xucRun.exe
 ```
 
-For this invocation without parameters, xucRun detects the direct parent shell, closes the
+For this invocation without arguments, xucRun detects the direct parent shell, closes the
 existing console after a successful start, and reopens the same shell in the original working
 directory. If the existing PowerShell runs under a standard account and credentials for exactly
 one account that is a member of the local Administrators group are stored in xucRun, xucRun
@@ -159,10 +159,10 @@ trusted source when configuring the integration and then store them as absolute 
 invocation then depends on neither mutable environment variables nor executable search through
 `PATH`.
 
-Shell replacement without parameters, in contrast, is intended for interactive invocation from a
+Shell replacement without arguments, in contrast, is intended for interactive invocation from a
 supported shell. It should be used in a script only when closing the existing console and
 interactively starting a replacement shell is explicitly intended. An invocation without
-parameters is not suitable for a normal desktop shortcut.
+arguments is not suitable for a normal desktop shortcut.
 
 Supported parent shells are `cmd.exe`, `powershell.exe`, `pwsh.exe`, and `tcc.exe`. TCC is
 [JP Software's command-line processor](https://jpsoft.com/products/tcc.html).
@@ -325,7 +325,7 @@ example, its command entries for executable files and folder backgrounds follow 
 
 The file is an example rather than part of the installer. It first removes the nine entries it
 manages and then recreates them under `HKEY_LOCAL_MACHINE`, so they apply to all users. Importing
-it requires administrator rights, assumes that xucRun is installed under
+it requires administrator privileges, assumes that xucRun is installed under
 `C:\Program Files\xucRun`, and makes every included xucRun command explicitly require an elevated
 launch under an account that is a member of the local Administrators group through
 `/user-elevated`.
@@ -389,7 +389,7 @@ This command must invoke xucRun twice because `/system` is available only from a
 of an account that is a member of the local Administrators group. The outer invocation uses the
 automatic account strategy described above to start an elevated intermediate Command Prompt and
 hides it through `/hidden-monitor`. The inner xucRun invocation therefore runs with elevated
-administrator rights and starts Total Commander as `LocalSystem`. Every SYSTEM launch must be
+administrator privileges and starts Total Commander as `LocalSystem`. Every SYSTEM launch must be
 confirmed separately on xucRun's protected private desktop.
 
 The intermediate `cmd.exe /v:on /c` first stores the paths supplied by Total Commander in

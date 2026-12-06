@@ -15,8 +15,8 @@ remaining risks of xucRun. The [README](../../README.md) provides a concise prod
 
 Independently of xucRun, a user can remain signed in for everyday work with either an account that
 belongs to the local Administrators group or a standard account. A member of the Administrators
-group is authorized to run programs with administrator rights. Depending on the Windows User
-Account Control (UAC) configuration, a launched process either already has those rights or
+group is authorized to run programs with administrator privileges. Depending on the Windows User
+Account Control (UAC) configuration, a launched process either already has those privileges or
 requests them through UAC. Any program can make such a request.
 
 A user who already works from an account that belongs to the local Administrators group and wants
@@ -25,7 +25,7 @@ Windows' built-in UAC mechanisms, including Sudo for Windows. xucRun also suppor
 but for that purpose alone offers no substantial additional benefit over the built-in Windows
 features.
 
-A standard account has no administrator rights of its own and cannot obtain them through UAC for
+A standard account has no administrator privileges of its own and cannot obtain them through UAC for
 its own identity. System-wide changes to programs, services, or protected configuration therefore
 require a separate account that belongs to the local Administrators group; the elevated process
 runs under that account's identity. This limits what accidental actions and processes running in
@@ -45,7 +45,7 @@ knowledge of Windows account, UAC, and permission models.
 
 **xucRun preserves the separation between the signed-in standard account and the target account
 selected for a launch, and treats account selection and elevation as separate decisions.** It
-does not temporarily turn the standard user into an administrator or add administrative
+does not temporarily turn the standard user into an administrator or add administrator
 privileges to that account.
 
 With xucRun, the signed-in standard user can select a target account other than the signed-in
@@ -88,7 +88,7 @@ The corresponding registry setting is the `FilterAdministratorToken` DWORD value
 `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`; a value of `1`
 enables the mode. This changes the system-wide behavior of the built-in `Administrator` account,
 not only its behavior when used with xucRun. Applications run by this account then start without
-full administrative privileges by default. When administrative privileges are required, the
+full administrator privileges by default. When administrator privileges are required, the
 configured Windows UAC elevation behavior applies. Sign out and back in after changing the setting.
 
 xucRun is intended for experienced private users and developers on self-managed computers and in
@@ -185,7 +185,8 @@ Password entry, approval decisions, and risk confirmations appear on a separate 
 Windows UAC separately uses the configured UAC desktop.
 
 For the first such dialog, xucRun creates a random xucRun dialog security identifier in the format
-`XXXX-XXXX`. This is not a Windows account security identifier (SID). Password, approval, and risk
+`XXXX-XXXX` for the calling Windows user account. This is not a Windows account security
+identifier (SID). Password, approval, and risk
 dialogs then display it unchanged. During the first deliberately initiated password, approval, or
 risk dialog, the user should remember or securely record the security identifier and compare it
 with later dialogs. The identifier indicates an xucRun Approval Helper dialog but does not prove

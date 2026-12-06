@@ -19,11 +19,19 @@ Licenses\LICENSE-xucRun.txt and Licenses\NOTICE-xucRun.txt. Legacy copies in
 the installation root are removed after the new copies are verified. The staged files
 are installed under Program Files, compared with the recorded hashes, and
 verified once more against the package signer before the broker service and
-authorization policy are configured. Finally the script writes the selected
-language and registers uninstall metadata including the contract version
+authorization policy are configured. An installed Tray is retained when its
+files and signer are valid. Its recorded broker protocol is compared with the
+incoming broker protocol; legacy installations derive that value from the
+previous exact-version contract. A mismatch is reported but does not block the
+Core update, because the broker rejects the incompatible Tray until a matching
+Tray package is installed. Finally the script writes the selected
+language and registers uninstall metadata including an interactive and a
+quiet uninstall command and the contract version
 required by local development refreshes. Existing service state is preserved
 during an update. In uninstall
-mode, the script verifies the installed broker and managed signer, optionally
+mode, the script first requests administrator privileges through the Windows
+elevation prompt when it was started without them. It then verifies the
+installed broker and managed signer, optionally
 asks for confirmation, purges broker data through the service, removes files,
 registration and any installer-added PATH entry, and removes the managed local
 certificate from the relevant machine stores.
@@ -52,7 +60,15 @@ installation instead of installing a package.
 .PARAMETER NoSuccessDialog
 Suppresses uninstall confirmation and success or failure dialogs. This is
 intended for unattended removal and belongs only to the Uninstall parameter
-set; failures still terminate and are written to the caller.
+set; failures still terminate, are written to the caller, and are recorded in
+the diagnostic log when possible.
+
+.PARAMETER NoElevation
+Fails instead of requesting administrator privileges when uninstallation is
+started without them. Without this switch, such a run starts the same
+PowerShell host and this script again through the Windows elevation prompt,
+waits for it, and returns its exit code; that elevated run receives this
+switch. It belongs only to the Uninstall parameter set.
 
 .EXAMPLE
 .\Install-xucRun.ps1 -PackageDirectory . -Language en -AddToSystemPath
@@ -85,12 +101,16 @@ and the Windows system directory that provides sc.exe are resolved through
 Windows known folders, never through environment variables inherited from the
 caller. Uninstallation deletes installed files, broker credentials and
 approvals, registration data, and the managed local signing certificate; it
-refuses unsafe reparse-point paths, signer mismatches, and incompatible
-installed add-ons. Uninstall failures may write a diagnostic log under
-ProgramData\xucRun\InstallerLogs; a missing log directory is created already
+refuses unsafe reparse-point paths, signer mismatches, and removal while
+xucRun Tray is still installed. Uninstall failures write a diagnostic log under
+ProgramData\xucRun\InstallerLogs when possible, with and without
+NoSuccessDialog; a missing log directory is created already
 restricted, and an existing one that is not owned by administrators or SYSTEM
-is not used. Cancellation is not an error. Unhandled
-validation, service, registry, or file-system errors terminate the script and
+is not used. Cancellation is not an error. Uninstallation started without
+administrator privileges requests them through the Windows elevation prompt
+unless NoElevation is specified; a declined request changes nothing and is a
+terminating error. Unhandled
+validation, service, registry, protocol-discovery, or file-system errors terminate the script and
 produce a nonzero host exit code; success produces exit code 0.
 #>
 [CmdletBinding(DefaultParameterSetName = 'Install')]
@@ -109,7 +129,10 @@ param(
     [switch]$Uninstall,
 
     [Parameter(ParameterSetName = 'Uninstall')]
-    [switch]$NoSuccessDialog
+    [switch]$NoSuccessDialog,
+
+    [Parameter(ParameterSetName = 'Uninstall')]
+    [switch]$NoElevation
 )
 
 $ErrorActionPreference = 'Stop'
@@ -122,8 +145,8 @@ $env:PSModulePath = @(
         'WindowsPowerShell\v1.0\Modules')
 ) -join [IO.Path]::PathSeparator
 $serviceName = 'xucRunBroker'
-# Contract 6 includes selected-PowerShell metadata introduced for 0.9.1.11.
-$installationContractVersion = 6
+# Contract 7 includes unattended uninstall registration.
+$installationContractVersion = 7
 $serviceDisplayName = 'xucRun Privileged Broker'
 $programFilesDirectory = [Environment]::GetFolderPath(
     [Environment+SpecialFolder]::ProgramFiles)
@@ -361,12 +384,56 @@ function Get-RegisteredPowerShellHostPaths {
     return @($paths | Select-Object -Unique)
 }
 
-function Assert-Administrator {
+function Test-Administrator {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
-    if (-not $principal.IsInRole(
-        [Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    return $principal.IsInRole(
+        [Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Assert-Administrator {
+    if (-not (Test-Administrator)) {
         throw 'Run PowerShell as administrator before starting this installer.'
+    }
+}
+
+function Invoke-ElevatedUninstall {
+    # Package managers start the registered uninstall command without
+    # elevation. The same PowerShell host then runs this script again through
+    # the Windows elevation prompt, and that run validates itself as usual
+    # before it changes anything. NoElevation keeps that run from asking again.
+    $arguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass ' +
+        '-File "' + $PSCommandPath + '" -Uninstall -NoElevation'
+    if ($NoSuccessDialog) {
+        $arguments += ' -NoSuccessDialog'
+    }
+    $startInfo = New-Object Diagnostics.ProcessStartInfo
+    $startInfo.FileName = [IO.Path]::GetFullPath((Get-Process -Id $PID).Path)
+    $startInfo.Arguments = $arguments
+    $startInfo.WorkingDirectory = $systemDirectory
+    $startInfo.UseShellExecute = $true
+    $startInfo.Verb = 'runas'
+    $startInfo.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+    try {
+        $process = [Diagnostics.Process]::Start($startInfo)
+    }
+    catch {
+        $startError = $_.Exception.GetBaseException()
+        if ($startError -is [ComponentModel.Win32Exception] -and
+            $startError.NativeErrorCode -eq 1223) {
+            throw 'The Windows request for administrator privileges was declined. Nothing was changed.'
+        }
+        throw
+    }
+    if (-not $process) {
+        throw 'The elevated uninstallation could not be started.'
+    }
+    try {
+        $process.WaitForExit()
+        return $process.ExitCode
+    }
+    finally {
+        $process.Dispose()
     }
 }
 
@@ -1174,12 +1241,33 @@ function Assert-NoUnregisteredTrayInstallation {
     }
 }
 
+function Get-BrokerProtocolVersion {
+    param([Parameter(Mandatory)][string]$Path)
+
+    $output = @(& $Path /version 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        throw "The broker protocol version could not be read from '$Path' " +
+            "(exit code $LASTEXITCODE): $($output -join ' ')"
+    }
+    $text = ($output -join "`n").Trim()
+    if ($text -notmatch '^xucRunBroker protocol ([1-9]\d*)$') {
+        throw "The broker returned an invalid protocol version: $text"
+    }
+    [uint32]$protocolVersion = 0
+    if (-not [uint32]::TryParse($Matches[1], [ref]$protocolVersion)) {
+        throw "The broker returned an unsupported protocol version: $($Matches[1])"
+    }
+    return $protocolVersion
+}
+
 function Assert-TrayCompatibleWithCorePackage {
     param(
         [Parameter(Mandatory)][string]$ProductVersion,
+        [Parameter(Mandatory)][string]$PackageBrokerPath,
         [Parameter(Mandatory)][byte[]]$SignerSha256
     )
 
+    $script:trayProtocolCompatibility = 'NotInstalled'
     $trayPath = Join-Path $installDirectory 'xucRunTray.exe'
     if (-not (Test-Path -LiteralPath $trayPath -PathType Leaf)) {
         return
@@ -1191,15 +1279,10 @@ function Assert-TrayCompatibleWithCorePackage {
         throw 'xucRun Tray was found without its own uninstall entry. Remove xucRun Tray ' +
             'first with the installer that set it up, or follow the manual removal guide.'
     }
-    $registeredTrayVersion = [string](
-        Get-Item -LiteralPath $trayUninstallPath).GetValue('DisplayVersion', '')
+    $trayUninstallKey = Get-Item -LiteralPath $trayUninstallPath
+    $registeredTrayVersion = [string]$trayUninstallKey.GetValue(
+        'DisplayVersion', '')
     $trayFileVersion = (Get-Item -LiteralPath $trayPath).VersionInfo.ProductVersion
-    if ($registeredTrayVersion -ne $ProductVersion -or
-        $trayFileVersion -ne $ProductVersion) {
-        throw "The installed xucRun Tray version '$registeredTrayVersion' does not " +
-            "match Core package version '$ProductVersion'. Remove xucRun Tray first, " +
-            'then update xucRun and install the exactly matching Tray version.'
-    }
 
     foreach ($path in @(
         $trayPath,
@@ -1215,6 +1298,61 @@ function Assert-TrayCompatibleWithCorePackage {
             throw 'The installed xucRun Tray does not use the Core package signer. ' +
                 'Remove xucRun Tray before reinstalling xucRun.'
         }
+    }
+
+    $packageProtocolVersion = Get-BrokerProtocolVersion -Path $PackageBrokerPath
+    $registeredProtocolValue = $trayUninstallKey.GetValue(
+        'BrokerProtocolVersion', $null)
+    [uint32]$trayProtocolVersion = 0
+    if ($null -ne $registeredProtocolValue -and
+        [uint32]::TryParse(
+            [string]$registeredProtocolValue, [ref]$trayProtocolVersion) -and
+        $trayProtocolVersion -gt 0) {
+        $script:trayProtocolCompatibility = if (
+            $trayProtocolVersion -eq $packageProtocolVersion) {
+            'Compatible'
+        }
+        else {
+            'Incompatible'
+        }
+    }
+    else {
+        if (-not (Test-Path -LiteralPath $installedClient -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $installedBroker -PathType Leaf)) {
+            throw 'The installed xucRun Tray has no broker protocol metadata, and ' +
+                'the previous Core installation needed for migration is incomplete.'
+        }
+        $installedCoreVersion =
+            (Get-Item -LiteralPath $installedClient).VersionInfo.ProductVersion
+        if ($registeredTrayVersion -ne $installedCoreVersion -or
+            $trayFileVersion -ne $installedCoreVersion) {
+            throw "The legacy xucRun Tray version '$registeredTrayVersion' cannot " +
+                "be associated with installed Core version '$installedCoreVersion'. " +
+                'Remove xucRun Tray before updating xucRun.'
+        }
+        $installedBrokerSigner = Get-VerifiedSignerSha256 -Path $installedBroker
+        if ([Convert]::ToBase64String($installedBrokerSigner) -ne
+            [Convert]::ToBase64String($SignerSha256)) {
+            throw 'The installed broker does not use the signer shared by Core and Tray.'
+        }
+        $trayProtocolVersion =
+            Get-BrokerProtocolVersion -Path $installedBroker
+        $script:trayProtocolCompatibility = if (
+            $trayProtocolVersion -eq $packageProtocolVersion) {
+            'Compatible'
+        }
+        else {
+            'Incompatible'
+        }
+    }
+
+    if ($script:trayProtocolCompatibility -eq 'Incompatible') {
+        Write-Warning (
+            "Installed xucRun Tray $registeredTrayVersion uses broker protocol " +
+            "$trayProtocolVersion; Core $ProductVersion uses protocol " +
+            "$packageProtocolVersion. Core will be updated, but the broker will " +
+            'reject requests from the installed Tray until a compatible Tray ' +
+            'package is installed.')
     }
 }
 
@@ -1317,6 +1455,9 @@ function Uninstall-xucRun {
 }
 
 if ($Uninstall) {
+    if (-not $NoElevation -and -not (Test-Administrator)) {
+        exit (Invoke-ElevatedUninstall)
+    }
     try {
         Assert-SupportedPowerShell
         Assert-Administrator
@@ -1328,16 +1469,16 @@ if ($Uninstall) {
         }
     }
     catch {
+        $uninstallError = $_
+        $logPath = $null
+        $logError = $null
+        try {
+            $logPath = Write-UninstallDiagnostic -ErrorRecord $uninstallError
+        }
+        catch {
+            $logError = $_.Exception.Message
+        }
         if (-not $NoSuccessDialog) {
-            $uninstallError = $_
-            $logPath = $null
-            $logError = $null
-            try {
-                $logPath = Write-UninstallDiagnostic -ErrorRecord $uninstallError
-            }
-            catch {
-                $logError = $_.Exception.Message
-            }
             Show-UninstallFailure -Details $uninstallError.Exception.Message `
                 -LogPath $logPath -LogError $logError
         }
@@ -1359,10 +1500,12 @@ $packageFiles = @(Get-PackageFiles -Root $packageRoot)
 $packageLegalFiles = @(Get-PackageLegalFiles -Root $packageRoot)
 $signerSha256 = Assert-ConsistentPackageSignatures -Files $packageFiles
 $packageClient = $packageFiles | Where-Object RelativePath -eq 'xucRun.exe'
+$packageBroker = $packageFiles | Where-Object RelativePath -eq 'xucRunBroker.exe'
 $packageProductVersion =
     (Get-Item -LiteralPath $packageClient.Path).VersionInfo.ProductVersion
 Assert-TrayCompatibleWithCorePackage `
     -ProductVersion $packageProductVersion `
+    -PackageBrokerPath $packageBroker.Path `
     -SignerSha256 $signerSha256
 $selectedLanguage = if ($Language) {
     $Language
@@ -1528,6 +1671,12 @@ try {
             '"' + $selectedPowerShell + '" -NoProfile -WindowStyle Hidden ' +
             '-ExecutionPolicy Bypass -File "' +
             $installedInstaller + '" -Uninstall') -Force | Out-Null
+    New-ItemProperty -Path $uninstallRegistryPath -Name QuietUninstallString `
+        -PropertyType String -Value (
+            '"' + $selectedPowerShell + '" -NoProfile -WindowStyle Hidden ' +
+            '-ExecutionPolicy Bypass -File "' +
+            $installedInstaller + '" -Uninstall -NoSuccessDialog') -Force |
+        Out-Null
     New-ItemProperty -Path $uninstallRegistryPath -Name NoModify `
         -PropertyType DWord -Value 1 -Force | Out-Null
     New-ItemProperty -Path $uninstallRegistryPath -Name NoRepair `
@@ -1550,6 +1699,7 @@ try {
     }
 
     Write-Host "xucRun was installed in $installDirectory."
+    Write-Host "XUCRUN_TRAY_PROTOCOL_COMPATIBILITY=$script:trayProtocolCompatibility"
 }
 finally {
     if (Test-Path -LiteralPath $stagingDirectory) {

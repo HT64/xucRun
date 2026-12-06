@@ -48,7 +48,7 @@ veröffentlichen konnte. Alle Anforderungen und Konzepte einschließlich ihrer d
 Ausgestaltung wurden von mir erarbeitet, vorgegeben und überprüft. Dies gilt für die konkrete
 Funktionalität und ihre Ausrichtung auf die vorgesehenen Anwendungsfälle, die Softwarearchitektur
 einschließlich der Komponentenaufteilung, Schnittstellen und Windows-Systemintegration, die
-Programmaufrufe, Parameter, Benutzerführung und Dialoggestaltung, die Sicherheitsanforderungen,
+Aufrufe, Parameter, Benutzerführung und Dialoggestaltung, die Sicherheitsanforderungen,
 Schutzmaßnahmen und zugrunde liegenden Abwägungen, die Testanforderungen und die Durchführung
 automatisierter und manueller Tests sowie den Aufbau und Inhalt der Dokumentation. Insgesamt hat
 xucRun durch die KI-Unterstützung deutlich an Qualität gewonnen und aus meiner Sicht ein hohes

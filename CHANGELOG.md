@@ -2,11 +2,41 @@
 
 **Language:** English | [Deutsch](CHANGELOG.de.md)
 
-This changelog covers only changes relevant to users of xucRun. Internal development, export,
-and publication processes are not listed.
+This changelog covers only changes relevant to users of xucRun. Internal development and
+publication processes are not listed.
 
-The `0.x.x.x` version designation is not a quality rating. It will be retained until more
-practical experience and feedback from other user environments are available.
+The `0.x.x.x` version designation is not a quality rating.
+
+## [0.9.2.1] - 2026-12-06
+
+### Added
+
+- With `/silent`, the installer supports an unattended installation without windows, as required
+  by package managers and scripts. It uses the documented default options, reports failures
+  through the exit code, and records them in a diagnostic log. It additionally registers an
+  uninstallation without dialogs, which also logs failures. With `/?`, `/help`, `-?`, `-h`, or
+  `--help`, it displays its parameters.
+- `xucrun /info` displays the broker protocol version, which determines compatibility with xucRun
+  Tray.
+
+### Changed
+
+- Runtime compatibility between xucRun and xucRun Tray now depends on the broker protocol version
+  instead of an exactly matching product version. Compatible versions of xucRun and xucRun Tray
+  can therefore be updated independently. If an xucRun update changes the protocol, the installed
+  Tray is retained. However, the broker rejects its requests until a compatible Tray version is
+  installed, so the status query and Tray actions do not work during that time.
+- The installer now requires the Microsoft Visual C++ x64 runtime at least in the version of the
+  build tools used to create the respective xucRun version instead of a fixed version. Updating
+  xucRun can therefore require a newer runtime; the installer offers it as before.
+- Uninstallation now requests the required administrator privileges itself through Windows UAC
+  when it is started without them.
+### Fixed
+
+- The installer displays error messages of a failed installation step with correct umlauts and
+  without control characters.
+- `xucrun /audit` no longer reports it as a finding when no autostart is configured for xucRun
+  Tray. The diagnostics continue to check existing autostart tasks.
 
 ## [0.9.2.0] - 2026-12-04
 
@@ -311,6 +341,7 @@ recommended; installers of earlier versions should no longer be used.
   The graphical installer checks this requirement and offers the official Microsoft download if
   necessary.
 
+[0.9.2.1]: https://github.com/HT64/xucRun/releases/tag/v0.9.2.1
 [0.9.2.0]: https://github.com/HT64/xucRun/releases/tag/v0.9.2.0
 [0.9.1.10]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.10
 [0.9.1.9]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.9

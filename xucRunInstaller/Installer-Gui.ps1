@@ -19,8 +19,11 @@ enabled.
 A README link is opened through the desktop shell. It displays the
 Windows-resolved installation and data paths and inspects the local signing certificate,
 installed product, optional Tray compatibility, and Microsoft Visual C++ x64 runtime.
-Known Tray conflicts disable installation before any runtime or signing action, while
-the machine installation script performs the authoritative compatibility check again.
+The runtime must be at least as recent as MinimumVcRuntimeVersion, which the
+native installer derives from the MSVC toolset that built the package.
+Incomplete, unregistered, or differently signed Tray installations disable installation before
+any runtime or signing action. The machine installation script performs the authoritative broker
+protocol check and reports when Tray needs a compatible update after Core installation.
 If necessary, it lets
 the user download the runtime from Microsoft's fixed URL or select an existing
 redistributable, stages and validates its Microsoft signature, original file
@@ -29,6 +32,12 @@ package signing script and installation script in hidden processes of the
 selected PowerShell installation and reports their results. Its process and
 uninstallation information explains how to repair the recorded PowerShell
 selection before or after that installation is removed or relocated.
+With Silent, the same validations and installation steps run without windows
+or prompts. Automatic application language and system-PATH registration are
+selected, and a missing or outdated runtime is downloaded from the fixed
+Microsoft URL. A log of an earlier unattended run is removed at the start, and
+a failure is recorded in xucRun-Installer.log in the temporary directory of
+the running account.
 
 .PARAMETER PackageDirectory
 Specifies the mandatory directory containing the extracted xucRun package,
@@ -38,12 +47,31 @@ The workflow may also use this protected directory to stage a downloaded redistr
 .PARAMETER PowerShellPath
 Specifies the PowerShell executable selected and validated by the native installer.
 
+.PARAMETER MinimumVcRuntimeVersion
+Specifies the mandatory lowest accepted version of the installed Microsoft
+Visual C++ x64 runtime and of a redistributable offered for installation, as a
+four-part version. The native installer passes the version of the MSVC toolset
+that built the package, followed by a zero as fourth component.
+
+.PARAMETER Silent
+Runs installation without displaying or requiring interactive UI. This mode is
+used by the native installer's /silent switch.
+
 .EXAMPLE
 .\xucRunInstaller\Installer-Gui.ps1 `
     -PackageDirectory 'C:\ProgramData\xucRun-Installer-1234' `
-    -PowerShellPath 'C:\Program Files\PowerShell\7\pwsh.exe'
+    -PowerShellPath 'C:\Program Files\PowerShell\7\pwsh.exe' `
+    -MinimumVcRuntimeVersion 14.51.36231.0
 
 Opens the installer for an extracted package in a protected staging directory.
+
+.EXAMPLE
+.\xucRunInstaller\Installer-Gui.ps1 `
+    -PackageDirectory 'C:\ProgramData\xucRun-Installer-1234' `
+    -PowerShellPath 'C:\Program Files\PowerShell\7\pwsh.exe' `
+    -MinimumVcRuntimeVersion 14.51.36231.0 -Silent
+
+Installs unattended with automatic language selection and system-PATH registration.
 
 .NOTES
 Requires elevated 64-bit Windows PowerShell 5.1 or a stable 64-bit PowerShell
@@ -60,12 +88,19 @@ protected staging before validation and execution; reparse-point inputs are
 rejected. Temporary process logs and runtime staging are removed. Exit code 0
 means installation completed. Closing or cancelling the UI returns 1223.
 Operational failures are shown in the UI and leave it open for retry or
-cancellation. Opening the README uses the user's desktop shell and requires
-an available desktop and internet connection.
+cancellation. With Silent, exit code 3010 means installation completed and
+the runtime installation requires a restart; a failure terminates the script
+without a dialog and with a nonzero exit code after a best-effort attempt to
+write the diagnostic log. That log has a fixed name; an existing entry of that
+name is deleted and the file is created anew, so that no existing file is
+overwritten through it. Opening the README uses the
+user's desktop shell and requires an available desktop and internet connection.
 #>
 param(
     [Parameter(Mandatory)][string]$PackageDirectory,
-    [Parameter(Mandatory)][string]$PowerShellPath
+    [Parameter(Mandatory)][string]$PowerShellPath,
+    [Parameter(Mandatory)][Version]$MinimumVcRuntimeVersion,
+    [switch]$Silent
 )
 
 $ErrorActionPreference = 'Stop'
@@ -77,6 +112,67 @@ $env:PSModulePath = @(
         [Environment]::GetFolderPath([Environment+SpecialFolder]::System),
         'WindowsPowerShell\v1.0\Modules')
 ) -join [IO.Path]::PathSeparator
+$silentDiagnosticLogPath = [IO.Path]::Combine(
+    [IO.Path]::GetTempPath(), 'xucRun-Installer.log')
+
+function Write-SilentDiagnosticLog {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][Management.Automation.ErrorRecord]$ErrorRecord
+    )
+
+    $lines = @(
+        "TimestampUtc=$([DateTimeOffset]::UtcNow.ToString('o'))",
+        'Component=xucRun Core unattended installation',
+        "Computer=$([Environment]::MachineName)",
+        "PowerShell=$($PSVersionTable.PSVersion)",
+        '',
+        'Message:',
+        $ErrorRecord.Exception.Message,
+        '',
+        'Position:',
+        $ErrorRecord.InvocationInfo.PositionMessage,
+        '',
+        'ScriptStackTrace:',
+        $ErrorRecord.ScriptStackTrace
+    )
+    # The file name is fixed, and non-elevated processes of the same account
+    # can write to its temporary directory. Deleting the entry and creating
+    # the file anew never overwrites a file that such an entry points to.
+    [IO.File]::Delete($Path)
+    $stream = [IO.FileStream]::new(
+        $Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write,
+        [IO.FileShare]::None)
+    $writer = [IO.StreamWriter]::new($stream, [Text.UTF8Encoding]::new($true))
+    try {
+        $writer.Write($lines -join "`r`n")
+    }
+    finally {
+        $writer.Dispose()
+    }
+}
+
+if ($Silent) {
+    try {
+        [IO.File]::Delete($silentDiagnosticLogPath)
+    }
+    catch {
+    }
+}
+# A failed unattended run leaves a diagnostic log because it shows no dialog.
+# The error then continues exactly as it would without this handler.
+trap {
+    if ($Silent) {
+        $silentFailure = $_
+        try {
+            Write-SilentDiagnosticLog -Path $silentDiagnosticLogPath `
+                -ErrorRecord $silentFailure
+        }
+        catch {
+        }
+    }
+    break
+}
 $currentPowerShellPath = [IO.Path]::GetFullPath(
     (Get-Process -Id $PID).Path)
 $PowerShellPath = [IO.Path]::GetFullPath($PowerShellPath)
@@ -89,7 +185,6 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 
-$minimumVcRuntimeVersion = [Version]'14.51.36247.0'
 $vcRuntimeDownloadUri = 'https://aka.ms/vs/18/release/vc_redist.x64.exe'
 
 function Get-WtsSessionValue {
@@ -458,9 +553,9 @@ Setzen Sie xucRun nur auf vertrauenswürdigen, selbst verwalteten Systemen ohne 
         UnknownInstallTime = 'nicht verfügbar'
         UnknownInstallPowerShell = 'nicht aufgezeichnet'
         TrayNotInstalled = 'xucRun Tray: nicht installiert.'
-        TrayCompatible = 'xucRun Tray: Version {0} ist kompatibel und kann bei dieser Core-Installation beibehalten werden.'
+        TrayCompatible = 'xucRun Tray: Version {0} kann beibehalten werden. Die Broker-Protokollkompatibilität wird während der Installation geprüft.'
+        TrayProtocolIncompatible = 'Das installierte xucRun Tray verwendet eine andere Broker-Protokollversion. Bis zur Installation eines kompatiblen Tray-Pakets weist der Broker seine Anfragen zurück, sodass Statusabfrage und Tray-Aktionen in dieser Zeit nicht funktionieren.'
         TrayLegacyInstallation = 'xucRun Tray wurde ohne eigenen Deinstallationseintrag gefunden. Entfernen Sie xucRun Tray zuerst mit dem Installer, mit dem es eingerichtet wurde, oder gemäß der Anleitung zur manuellen Entfernung.'
-        TrayVersionMismatch = "xucRun Tray ist nicht mit diesem Core-Paket kompatibel.`r`nRegistrierte Tray-Version: {0}   Tray-Dateiversion: {1}   Core-Paketversion: {2}`r`nDeinstallieren Sie zuerst xucRun Tray."
         TrayIncomplete = 'Die installierte xucRun-Tray-Version ist unvollständig: {0}. Deinstallieren Sie zuerst xucRun Tray.'
         TraySignerUnavailable = 'Das installierte xucRun Tray kann nicht beibehalten werden, weil das bisherige lokale xucRun-Zertifikat nicht eindeutig wiederverwendet werden kann. Deinstallieren Sie zuerst xucRun Tray.'
         TraySignatureInvalid = 'Die installierte xucRun-Tray-Datei besitzt keine gültige vertrauenswürdige Signatur: {0} ({1}). Deinstallieren Sie zuerst xucRun Tray.'
@@ -513,7 +608,7 @@ INSTALLATION
 
 AKTUALISIERUNG
 
-Eine vorhandene xucRun-Installation wird aktualisiert. Bereits gespeicherte xucRun-Anmeldedaten, Freigaben und nicht vom Installer verwaltete INI-Einstellungen bleiben erhalten. Das separat installierte optionale xucRun-Tray-Add-on kann bei einer erneuten Installation derselben Version bestehen bleiben, wenn Version und Signierer weiterhin exakt passen. Vor einem Versionswechsel muss das Tray entfernt werden.
+Eine vorhandene xucRun-Installation wird aktualisiert. Bereits gespeicherte xucRun-Anmeldedaten, Freigaben und nicht vom Installer verwaltete INI-Einstellungen bleiben erhalten. Das separat installierte optionale xucRun-Tray-Add-on kann installiert bleiben, wenn seine Dateien vollständig sind und denselben Signierer verwenden. Das Installationsskript vergleicht seine Broker-Protokollversion mit dem neuen Core. Bei einer Abweichung wird Core aktualisiert; der Broker weist die Anfragen des Tray dann bis zur Installation eines kompatiblen Tray-Pakets zurück, sodass Statusabfrage und Tray-Aktionen in dieser Zeit nicht funktionieren.
 
 War der Brokerdienst vor der Aktualisierung aktiv, wird er nach dem Dateiaustausch automatisch wieder gestartet. Ein zuvor bewusst gestoppter oder deaktivierter Brokerdienst bleibt gestoppt beziehungsweise deaktiviert.
 
@@ -588,9 +683,9 @@ Use xucRun only on trusted, self-managed systems that do not require an elevated
         UnknownInstallTime = 'not available'
         UnknownInstallPowerShell = 'not recorded'
         TrayNotInstalled = 'xucRun Tray: not installed.'
-        TrayCompatible = 'xucRun Tray: version {0} is compatible and can remain installed during this Core installation.'
+        TrayCompatible = 'xucRun Tray: version {0} can remain installed. Broker protocol compatibility is checked during installation.'
+        TrayProtocolIncompatible = 'The installed xucRun Tray uses a different broker protocol version. Until a compatible Tray package is installed, the broker rejects its requests, so status queries and Tray actions do not work during that time.'
         TrayLegacyInstallation = 'xucRun Tray was found without its own uninstall entry. Remove xucRun Tray first with the installer that set it up, or follow the manual removal guide.'
-        TrayVersionMismatch = "xucRun Tray is not compatible with this Core package.`r`nRegistered Tray version: {0}   Tray file version: {1}   Core package version: {2}`r`nUninstall xucRun Tray first."
         TrayIncomplete = 'The installed xucRun Tray version is incomplete: {0}. Uninstall xucRun Tray first.'
         TraySignerUnavailable = 'The installed xucRun Tray cannot remain because the previous local xucRun certificate cannot be reused unambiguously. Uninstall xucRun Tray first.'
         TraySignatureInvalid = 'The installed xucRun Tray file does not have a valid trusted signature: {0} ({1}). Uninstall xucRun Tray first.'
@@ -631,7 +726,7 @@ Use xucRun only on trusted, self-managed systems that do not require an elevated
         Details = @'
 INSTALLATION
 
-1. The installer requires administrator rights and temporarily extracts the embedded xucRun files to a protected directory below {0}. Only SYSTEM and administrators receive access. After completion or cancellation, it attempts to remove the directory and shows a warning if removal fails.
+1. The installer requires administrator privileges and temporarily extracts the embedded xucRun files to a protected directory below {0}. Only SYSTEM and administrators receive access. After completion or cancellation, it attempts to remove the directory and shows a warning if removal fails.
 
 2. xucRun requires Microsoft Visual C++ Redistributable x64 version {3} or later. If a compatible version is missing or too old, the installer can download it from the official Microsoft link or use an existing vc_redist.x64.exe. The Microsoft signature, original file name, and version are checked before execution.
 
@@ -643,7 +738,7 @@ INSTALLATION
 
 UPDATE
 
-An existing xucRun installation is updated. Stored xucRun credentials, approvals, and INI settings not managed by the installer are preserved. The separately installed optional xucRun Tray add-on can remain during reinstallation of the same version when its version and signer still match exactly. Remove Tray before changing versions.
+An existing xucRun installation is updated. Stored xucRun credentials, approvals, and INI settings not managed by the installer are preserved. The separately installed optional xucRun Tray add-on can remain when its files are complete and use the same signer. The installation script compares its broker protocol version with the new Core. If they differ, Core is updated; the broker then rejects Tray requests until a compatible Tray package is installed, so status queries and Tray actions do not work during that time.
 
 If the broker service was running before the update, it is restarted automatically after the files have been replaced. A broker service that was deliberately stopped or disabled remains stopped or disabled.
 
@@ -747,10 +842,15 @@ $programDataDirectory = [Environment]::GetFolderPath(
     [Environment+SpecialFolder]::CommonApplicationData)
 if ([string]::IsNullOrWhiteSpace($programFilesDirectory) -or
     [string]::IsNullOrWhiteSpace($programDataDirectory)) {
-    [Windows.Forms.MessageBox]::Show(
-        (Get-Text -Key KnownFolderFailed), (Get-Text -Key WindowTitle),
-        'OK', 'Error') | Out-Null
-    exit 1
+    if ($Silent) {
+        throw (Get-Text -Key KnownFolderFailed)
+    }
+    else {
+        [Windows.Forms.MessageBox]::Show(
+            (Get-Text -Key KnownFolderFailed), (Get-Text -Key WindowTitle),
+            'OK', 'Error') | Out-Null
+        exit 1
+    }
 }
 $installDirectory = Join-Path $programFilesDirectory 'xucRun'
 $languageDirectory = Join-Path $installDirectory 'Languages'
@@ -764,10 +864,16 @@ try {
         (Join-Path $PackageDirectory 'NOTICE'), [Text.Encoding]::UTF8)
 }
 catch {
-    [Windows.Forms.MessageBox]::Show(
-        ((Get-Text -Key LicenseReadFailed) + "`r`n`r`n" + $_.Exception.Message),
-        (Get-Text -Key WindowTitle), 'OK', 'Error') | Out-Null
-    exit 1
+    if ($Silent) {
+        throw
+    }
+    else {
+        [Windows.Forms.MessageBox]::Show(
+            ((Get-Text -Key LicenseReadFailed) + "`r`n`r`n" +
+                $_.Exception.Message),
+            (Get-Text -Key WindowTitle), 'OK', 'Error') | Out-Null
+        exit 1
+    }
 }
 
 function Test-CodeSigningEku {
@@ -828,7 +934,6 @@ function Get-CertificateSha256 {
 
 function Get-TrayCompatibilityState {
     param(
-        [Parameter(Mandatory)][string]$PackageProductVersion,
         [Parameter(Mandatory)]$CertificateState
     )
 
@@ -855,17 +960,6 @@ function Get-TrayCompatibilityState {
         Get-Item -LiteralPath $trayUninstallPath).GetValue('DisplayVersion', '')
     $trayFileVersion = [string](
         Get-Item -LiteralPath $trayPath).VersionInfo.ProductVersion
-    if ($registeredTrayVersion -ne $PackageProductVersion -or
-        $trayFileVersion -ne $PackageProductVersion) {
-        return [pscustomobject]@{
-            Kind = 'Incompatible'
-            TextKey = 'TrayVersionMismatch'
-            Arguments = @(
-                $registeredTrayVersion,
-                $trayFileVersion,
-                $PackageProductVersion)
-        }
-    }
 
     $trayFiles = @(
         $trayPath,
@@ -917,7 +1011,7 @@ function Get-TrayCompatibilityState {
     return [pscustomobject]@{
         Kind = 'Compatible'
         TextKey = 'TrayCompatible'
-        Arguments = @($PackageProductVersion)
+        Arguments = @($registeredTrayVersion)
     }
 }
 
@@ -944,7 +1038,8 @@ function Get-InstallationSuccessText {
         [Parameter(Mandatory)]
         [Security.Cryptography.X509Certificates.X509Certificate2]$Certificate,
         [Parameter(Mandatory)][bool]$Reused,
-        [AllowNull()][string]$RuntimeAction
+        [AllowNull()][string]$RuntimeAction,
+        [Parameter(Mandatory)][bool]$TrayProtocolIncompatible
     )
 
     $cultureName = if ($script:language -eq 'de') { 'de-DE' } else { 'en-US' }
@@ -970,6 +1065,9 @@ function Get-InstallationSuccessText {
         }
         $text += "`r`n`r`n" + (Get-Text -Key $runtimeKey `
             -Arguments $script:vcRuntimeState.Version)
+    }
+    if ($TrayProtocolIncompatible) {
+        $text += "`r`n`r`n" + (Get-Text -Key TrayProtocolIncompatible)
     }
     return $text
 }
@@ -1102,7 +1200,7 @@ function Get-VcRuntimeState {
         Installed = $null -ne $detectedVersion
         Version = $detectedVersion
         MeetsMinimum = $null -ne $detectedVersion -and
-            $detectedVersion -ge $minimumVcRuntimeVersion
+            $detectedVersion -ge $MinimumVcRuntimeVersion
     }
 }
 
@@ -1143,10 +1241,10 @@ function Assert-MicrosoftRedistributable {
         throw (Get-Text -Key UnreadableRedistributableVersion)
     }
     $redistributableVersion = [Version]$versionMatch.Value
-    if ($redistributableVersion -lt $minimumVcRuntimeVersion) {
+    if ($redistributableVersion -lt $MinimumVcRuntimeVersion) {
         throw (Get-Text -Key InvalidRedistributableVersion -Arguments @(
             $redistributableVersion,
-            $minimumVcRuntimeVersion))
+            $MinimumVcRuntimeVersion))
     }
     return $resolvedPath
 }
@@ -1163,9 +1261,15 @@ function Assert-NotReparsePoint {
 }
 
 function Confirm-VcRuntime {
-    Set-Status -Key StatusCheckingRuntime
+    param([switch]$Silent)
+
+    if (-not $Silent) {
+        Set-Status -Key StatusCheckingRuntime
+    }
     $script:vcRuntimeState = Get-VcRuntimeState
-    Update-VcRuntimeDisplay
+    if (-not $Silent) {
+        Update-VcRuntimeDisplay
+    }
     if ($script:vcRuntimeState.MeetsMinimum) {
         return
     }
@@ -1182,9 +1286,14 @@ function Confirm-VcRuntime {
     else {
         'RuntimeMissingTitle'
     }
-    $choice = [Windows.Forms.MessageBox]::Show(
-        (Get-Text -Key $promptKey -Arguments $minimumVcRuntimeVersion),
-        (Get-Text -Key $titleKey), 'YesNoCancel', 'Warning')
+    $choice = if ($Silent) {
+        'Yes'
+    }
+    else {
+        [Windows.Forms.MessageBox]::Show(
+            (Get-Text -Key $promptKey -Arguments $MinimumVcRuntimeVersion),
+            (Get-Text -Key $titleKey), 'YesNoCancel', 'Warning')
+    }
     if ($choice -eq 'Cancel') {
         throw (Get-Text -Key RuntimeMissingTitle)
     }
@@ -1224,11 +1333,15 @@ function Confirm-VcRuntime {
         }
         $redistributablePath =
             Assert-MicrosoftRedistributable -Path $redistributablePath
-        Set-Status -Key StatusInstallingRuntime
+        if (-not $Silent) {
+            Set-Status -Key StatusInstallingRuntime
+        }
         $process = Start-Process -FilePath $redistributablePath `
             -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru
         $script:vcRuntimeState = Get-VcRuntimeState
-        Update-VcRuntimeDisplay
+        if (-not $Silent) {
+            Update-VcRuntimeDisplay
+        }
         if ($process.ExitCode -notin @(0, 3010) -and
             -not $script:vcRuntimeState.MeetsMinimum) {
             throw (Get-Text -Key RuntimeInstallFailed -Arguments $process.ExitCode)
@@ -1237,7 +1350,7 @@ function Confirm-VcRuntime {
             if ($script:vcRuntimeState.Installed) {
                 throw (Get-Text -Key RuntimeTooOldAfterInstall -Arguments @(
                     $script:vcRuntimeState.Version,
-                    $minimumVcRuntimeVersion))
+                    $MinimumVcRuntimeVersion))
             }
             throw (Get-Text -Key RuntimeMissingAfterInstall)
         }
@@ -1248,9 +1361,13 @@ function Confirm-VcRuntime {
             'Installed'
         }
         if ($process.ExitCode -eq 3010) {
-            [Windows.Forms.MessageBox]::Show(
-                (Get-Text -Key RuntimeRestartMessage),
-                (Get-Text -Key RuntimeRestartTitle), 'OK', 'Warning') | Out-Null
+            $script:restartRequired = $true
+            if (-not $Silent) {
+                [Windows.Forms.MessageBox]::Show(
+                    (Get-Text -Key RuntimeRestartMessage),
+                    (Get-Text -Key RuntimeRestartTitle),
+                    'OK', 'Warning') | Out-Null
+            }
         }
     }
     finally {
@@ -1259,6 +1376,25 @@ function Confirm-VcRuntime {
                 -ErrorAction SilentlyContinue
         }
     }
+}
+
+function Read-ChildProcessOutput {
+    param([Parameter(Mandatory)][string]$Path)
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        return ''
+    }
+    # A hidden child console writes redirected text in the system OEM code page,
+    # and PowerShell 7 adds ANSI color sequences to its error output.
+    $encoding = try {
+        [Text.Encoding]::GetEncoding([int](Get-ItemProperty -LiteralPath `
+            'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage').OEMCP)
+    }
+    catch {
+        [Console]::OutputEncoding
+    }
+    $text = $encoding.GetString([IO.File]::ReadAllBytes($Path))
+    return [regex]::Replace($text, "$([char]27)\[[0-?]*[ -/]*[@-~]", '')
 }
 
 function Invoke-HiddenPowerShell {
@@ -1274,12 +1410,8 @@ function Invoke-HiddenPowerShell {
             -WindowStyle Hidden -RedirectStandardOutput $standardOutputPath `
             -RedirectStandardError $standardErrorPath -Wait -PassThru
         $details = @(
-            if (Test-Path -LiteralPath $standardErrorPath) {
-                Get-Content -LiteralPath $standardErrorPath -Raw
-            }
-            if (Test-Path -LiteralPath $standardOutputPath) {
-                Get-Content -LiteralPath $standardOutputPath -Raw
-            }
+            Read-ChildProcessOutput -Path $standardErrorPath
+            Read-ChildProcessOutput -Path $standardOutputPath
         ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
         return [pscustomobject]@{
             ExitCode = $process.ExitCode
@@ -1305,6 +1437,52 @@ function Get-ProcessFailure {
     return $message
 }
 
+function Invoke-SilentInstallation {
+    $certificateState = Get-LocalCertificateState
+    if ($certificateState.Kind -eq 'Ambiguous') {
+        throw 'Multiple valid local xucRun signing certificates were found.'
+    }
+    $trayState = Get-TrayCompatibilityState -CertificateState $certificateState
+    if ($trayState.Kind -eq 'Incompatible') {
+        throw (Get-Text -Key $trayState.TextKey -Arguments $trayState.Arguments)
+    }
+
+    $script:restartRequired = $false
+    Confirm-VcRuntime -Silent
+    $signScript =
+        Join-Path $PackageDirectory 'UserCodeSigning\Sign-xucRunPackage.ps1'
+    $signResult = Invoke-HiddenPowerShell -Arguments @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+        ('"' + $signScript + '"'), '-PackageDirectory',
+        ('"' + $PackageDirectory + '"'))
+    if ($signResult.ExitCode -ne 0) {
+        throw (Get-ProcessFailure -Heading 'Local signing failed' `
+            -Result $signResult)
+    }
+
+    $machineInstaller = Join-Path $PackageDirectory 'Install-xucRun.ps1'
+    $installResult = Invoke-HiddenPowerShell -Arguments @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+        ('"' + $machineInstaller + '"'), '-PackageDirectory',
+        ('"' + $PackageDirectory + '"'), '-Language', 'auto',
+        '-AddToSystemPath')
+    if ($installResult.ExitCode -ne 0) {
+        throw (Get-ProcessFailure -Heading 'Installation failed' `
+            -Result $installResult)
+    }
+    if (-not [string]::IsNullOrWhiteSpace($installResult.Details)) {
+        Write-Output $installResult.Details
+    }
+    if ($script:restartRequired) {
+        exit 3010
+    }
+}
+
+if ($Silent) {
+    Invoke-SilentInstallation
+    exit 0
+}
+
 $script:certificateState = Get-LocalCertificateState
 $script:installedProductState = Get-InstalledProductState
 $script:vcRuntimeState = Get-VcRuntimeState
@@ -1317,7 +1495,6 @@ if ([string]::IsNullOrWhiteSpace($packageProductVersion)) {
     throw "The Core package version could not be determined: $packageClientPath"
 }
 $script:trayCompatibilityState = Get-TrayCompatibilityState `
-    -PackageProductVersion $packageProductVersion `
     -CertificateState $script:certificateState
 $packageApprovalPath = Join-Path $PackageDirectory 'xucRunApproval.exe'
 $windowIcon = [Drawing.Icon]::ExtractAssociatedIcon($packageApprovalPath)
@@ -1621,7 +1798,7 @@ function Update-Language {
     $trayCompatibility.Text = Get-TrayCompatibilityStatusText
     $details.Text = (Get-Text -Key Details -Arguments @(
         $programDataDirectory, $installDirectory, $installerLogDirectory,
-        $minimumVcRuntimeVersion)).Trim()
+        $MinimumVcRuntimeVersion)).Trim()
     $securityDetails.Text = ((Get-Text -Key SecurityNotice).Trim() `
         -replace "`r?`n", "`r`n")
     $readmeLink.Text = Get-Text -Key ReadmeLink
@@ -1716,13 +1893,16 @@ $installButton.Add_Click({
             throw (Get-ProcessFailure -Heading (
                 Get-Text -Key InstallationFailed) -Result $installResult)
         }
+        $trayProtocolIncompatible = $installResult.Details -match
+            '(?m)^XUCRUN_TRAY_PROTOCOL_COMPATIBILITY=Incompatible\s*$'
 
         Set-Status -Key StatusSuccess
         [Windows.Forms.MessageBox]::Show(
             (Get-InstallationSuccessText `
                 -Certificate $script:certificateState.Certificate `
                 -Reused $reusedCertificate `
-                -RuntimeAction $script:vcRuntimeAction),
+                -RuntimeAction $script:vcRuntimeAction `
+                -TrayProtocolIncompatible $trayProtocolIncompatible),
             (Get-Text -Key WindowTitle), 'OK', 'Information') | Out-Null
         $form.DialogResult = 'OK'
         $form.Close()

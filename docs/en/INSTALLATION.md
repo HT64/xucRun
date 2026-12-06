@@ -12,7 +12,7 @@ Approach: Walks through package verification, installer choices, and post-instal
 - 64-bit Windows PowerShell 5.1 or a stable 64-bit PowerShell installation from version 7 onward
   that is available to all users,
 - the installer or fully extracted ZIP package from an xucRun release,
-- administrator rights.
+- administrator privileges.
 
 For signing and installation, the installer supports 64-bit Windows PowerShell 5.1 and stable
 64-bit PowerShell installations from version 7 onward that are available to all users.
@@ -64,7 +64,7 @@ The recommended installation method is to double-click:
 xucRun-Installer-<Version>-x64.exe
 ```
 
-Windows User Account Control requests the required administrator rights. If several PowerShell
+Windows User Account Control requests the required administrator privileges. If several PowerShell
 installations are available, the installer first asks which one to use; if only one is available,
 it is used automatically.
 
@@ -76,11 +76,11 @@ and machine PATH behavior.
 
 ![Graphical xucRun installer](images/installer.png)
 
-Every installation and update requires users to agree to the license terms and confirm that they
-understand the security information.
+Every graphical installation and update requires users to agree to the license terms and confirm
+that they understand the security information.
 
-Separate tabs provide offline access to the license, legal notices, and the README information
-about project status and security. A link opens the README.
+Separate tabs provide offline access to the license, legal notices, and the security information
+from the README. A link opens the README.
 
 The interface also shows whether Windows UAC is enabled system-wide and whether Admin Approval
 Mode is enabled for the built-in `Administrator` account. If either setting is disabled or cannot
@@ -90,9 +90,37 @@ installer does not change these Windows settings.
 For an existing installation, the interface shows its registered version and the time it was
 installed or last updated.
 
-If Microsoft Visual C++ Redistributable v14 for x64 is missing, the installer offers either the
-official Microsoft download or selection of an existing `vc_redist.x64.exe`. It verifies the
-Microsoft signature and original file name before execution.
+If Microsoft Visual C++ Redistributable v14 for x64 is missing or outdated, the installer offers
+either the official Microsoft download or selection of an existing `vc_redist.x64.exe`. It verifies the Microsoft signature, original file name, and version before
+execution. The required minimum version follows the build tools used for the respective xucRun
+release, so updating xucRun can require a newer runtime; the installer displays the version it
+requires.
+
+## Unattended installation
+
+Package managers and scripts can run the installer without interactive windows:
+
+```powershell
+.\xucRun-Installer-<Version>-x64.exe /silent
+```
+
+Silent mode performs the same PowerShell-host, package, signature, runtime, Tray-compatibility, and
+installation checks as the graphical workflow. It selects the first supported machine-wide
+PowerShell installation using the installer's normal deterministic order, uses automatic
+application language, and adds the xucRun directory to the machine PATH. If the required Microsoft
+Visual C++ x64 runtime is missing or outdated, it is downloaded from the fixed official Microsoft
+URL, signature-checked, and installed without prompts. If installing the runtime requires a
+restart, the installer still completes and returns exit code 3010. The installer reports failures
+through the process exit code and records them in the diagnostic log `xucRun-Installer.log` in the
+temporary directory (`%TEMP%`) of the account it runs under; no message boxes are displayed.
+Starting `/silent` constitutes the caller's unattended acknowledgment of the bundled license terms
+and security information.
+
+Apart from `/silent`, the installer only knows the help request: with `/?`, `/help`, `-?`, `-h`,
+or `--help`, it displays
+its parameters in a window without installing anything. Windows first asks for administrator
+privileges here as well. The installer rejects any other parameter without a message with exit
+code 87.
 
 ## Local signing and trust
 
@@ -212,15 +240,18 @@ graphical xucRun installer again and select another available PowerShell install
 already removed or moved, the same installer run repairs the recorded path and uninstall command.
 At least one supported PowerShell installation must be available.
 
-When reinstalling the same xucRun version, the separately installed optional
+When installing or updating xucRun, the separately installed optional
 [xucRun Tray add-on](https://github.com/HT64/xucRun-Tray/blob/main/docs/en/INSTALLATION.md) can
-remain installed if its registered
-version, file version, and signers still match the Core package exactly. Remove it through its
-separate Windows uninstall entry before changing versions. After the xucRun update, install a
-Tray release with the exact same four-part version by following the linked Tray installation guide.
-The graphical installer shows this compatibility before installation begins and disables
-installation when it detects a conflict. The installation script checks it again immediately
-before every installation, including manual invocation.
+remain installed if its files are complete and use the same signer. The installation script
+compares its recorded broker protocol with the incoming Core protocol immediately before every
+installation, including manual invocation. If they differ, Core is updated; the broker then
+rejects requests from the installed Tray, so status queries and Tray actions do not work until a
+compatible Tray release is installed by following the linked guide.
+For an older Tray installation that has not recorded a broker protocol yet, the script takes the
+protocol from the installed xucRun of the same version; if the versions of that Tray and the
+installed xucRun differ, it stops and asks you to remove xucRun Tray before updating. The
+graphical installer rejects incomplete, unregistered, or differently signed Tray
+installations before installation begins.
 If the broker service was running before reinstallation, the installer starts it again after
 replacing the files, restoring its previous running state. A broker service that was previously
 stopped or disabled remains stopped or disabled.
@@ -239,6 +270,13 @@ $powerShell = (Get-Process -Id $PID).Path
   -Uninstall
 ```
 
+For unattended removal, add `-NoSuccessDialog`. The registered `QuietUninstallString` uses this
+option automatically so that package managers can uninstall xucRun without confirmation or
+success and error dialogs. In both cases, uninstallation requests the required administrator
+privileges itself through Windows UAC when it is started without them; this prompt also appears
+during an unattended removal. If it is declined, the installation remains unchanged and
+uninstallation ends with an error.
+
 Use the [manual removal instructions](MANUAL_REMOVAL.md) only if the normal uninstaller is
 unavailable or cannot complete. They document the xucRun-owned artifacts covered by the procedure
 and preserve the required order for purging broker-managed secrets before deleting the service and
@@ -255,10 +293,10 @@ change. Cancelling leaves the installation and data unchanged. Separately create
 certificates with custom names are not removed.
 
 An error during normal uninstallation remains visible in a dialog even when it was started through
-**Installed apps**. Its technical diagnostic log is written when possible under
-`%ProgramData%\xucRun\InstallerLogs`, and the dialog shows its full path. The log contains error,
-script, and system information, but no stored passwords. A later successful Core uninstall also
-removes these logs.
+**Installed apps**, and the dialog shows the full path of the technical diagnostic log. That log is
+written when possible under `%ProgramData%\xucRun\InstallerLogs`, including during an unattended
+removal, which displays no dialog. It contains error, script, and system information, but no stored
+passwords. A later successful Core uninstall also removes these logs.
 
 Remove the optional Tray add-on before uninstalling xucRun. While it remains installed, Core
 uninstallation removes no components or stored data and instructs the user to uninstall

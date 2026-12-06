@@ -606,3 +606,23 @@ DWORD xucrun::powershell_host::RunScript(
 		parameters += L" " + Quote(argument);
 	return Run(host, parameters, workingDirectory);
 }
+
+void xucrun::powershell_host::ShowInformation(
+	const std::wstring& dialogTitle,
+	const DialogText& german, const DialogText& english)
+{
+	const DialogText& text = UseGerman() ? german : english;
+	TASKDIALOGCONFIG dialog = {};
+	dialog.cbSize = sizeof(dialog);
+	dialog.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION |
+		TDF_POSITION_RELATIVE_TO_WINDOW;
+	dialog.dwCommonButtons = TDCBF_OK_BUTTON;
+	dialog.pszWindowTitle = dialogTitle.c_str();
+	dialog.pszMainInstruction = text.instruction;
+	dialog.pszContent = text.content;
+	dialog.pszMainIcon = TD_INFORMATION_ICON;
+	const HRESULT result =
+		TaskDialogIndirect(&dialog, nullptr, nullptr, nullptr);
+	if (FAILED(result))
+		throw std::system_error(result, std::system_category());
+}

@@ -5,9 +5,12 @@ Creates bilingual release notes for one xucRun version.
 .DESCRIPTION
 Extracts the requested version section from the English and German changelogs,
 validates that the supplied checksum file contains the matching installer and
-ZIP entries, and writes UTF-8 release notes containing the open-source status,
+ZIP entries, reads the broker protocol version from
+xucRunCore\BrokerContracts.h, and writes UTF-8 release notes containing the
+open-source status,
 signing, pre-installation security link, version designation, build provenance, and
-Tray update notices, both changelog sections, links, and checksums. GitHub
+Tray update notices including that protocol version, both changelog sections,
+links, and checksums. GitHub
 renders every line break in a release description as a visible line break, so
 the hard-wrapped lines of each changelog paragraph and list item are joined
 into one line. Headings, list item starts, table rows, blank lines, fenced code
@@ -34,11 +37,13 @@ changelog sections.
 
 .NOTES
 The repository must contain matching nonempty sections in CHANGELOG.md and
-CHANGELOG.de.md. The script only writes the requested local output; it does not
+CHANGELOG.de.md and xucRunCore\BrokerContracts.h with the broker protocol
+version of the released source. The script only writes the requested local output; it does not
 create or update a GitHub Release. It validates checksum syntax and asset names
 but does not independently hash either asset or establish the checksum file's
 origin. The output file can be overwritten. Missing or malformed checksums,
-missing or empty changelog sections, invalid paths, and write failures are
+missing or empty changelog sections, an unreadable protocol version, invalid
+paths, and write failures are
 terminating errors. A powershell.exe -File invocation returns 0 on success and
 nonzero on an unhandled error.
 #>
@@ -142,6 +147,13 @@ $englishChanges = ConvertTo-UnwrappedMarkdown -Text (Get-ChangelogVersionBody `
 $germanChanges = ConvertTo-UnwrappedMarkdown -Text (Get-ChangelogVersionBody `
     -Path (Join-Path $repositoryRoot 'CHANGELOG.de.md') `
     -ReleaseVersion $Version)
+$contractsPath = Join-Path $repositoryRoot 'xucRunCore\BrokerContracts.h'
+if (-not (Test-Path -LiteralPath $contractsPath -PathType Leaf) -or
+    [IO.File]::ReadAllText($contractsPath) -notmatch
+        'ProtocolVersion\s*=\s*([1-9]\d*)\s*;') {
+    throw "The broker protocol version could not be read: $contractsPath"
+}
+$protocolVersion = $Matches[1]
 
 $notes = @"
 ## Important notice / Wichtiger Hinweis
@@ -158,9 +170,9 @@ Bitte lesen Sie vor der Installation von xucRun die [Sicherheitshinweise](https:
 
 ## Version designation / Versionskennzeichnung
 
-The 0.x.x.x version designation is not intended as a quality rating. It will be retained until more practical experience and feedback from other user environments are available.
+The 0.x.x.x version designation is not intended as a quality rating.
 
-Die Versionskennzeichnung 0.x.x.x dient nicht als Qualitätsbewertung. Sie wird beibehalten, bis mehr praktische Erfahrungen und Rückmeldungen aus anderen Benutzerumgebungen vorliegen.
+Die Versionskennzeichnung 0.x.x.x dient nicht als Qualitätsbewertung.
 
 ## Build provenance / Build-Herkunft
 
@@ -170,9 +182,9 @@ Die offiziellen Release-Dateien wurden automatisiert aus dem getaggten Quellstan
 
 ## Update with xucRun Tray / Aktualisierung mit xucRun Tray
 
-If xucRun Tray is installed, uninstall it before updating xucRun. After the Core update, install the xucRun Tray release with exactly the same four-part version.
+This xucRun version uses broker protocol version $protocolVersion. If xucRun Tray is installed, it can remain installed during the update. A Tray release with the same broker protocol version remains usable. If the installed Tray release uses a different one, the broker rejects its requests, so status queries and Tray actions do not work until a compatible xucRun Tray release is installed.
 
-Wenn xucRun Tray installiert ist, deinstallieren Sie es vor der Aktualisierung von xucRun. Installieren Sie nach dem Core-Update die xucRun-Tray-Veröffentlichung mit exakt derselben vierteiligen Version.
+Diese xucRun-Version verwendet die Broker-Protokollversion $protocolVersion. Ein installiertes xucRun Tray kann bei der Aktualisierung installiert bleiben. Eine Tray-Veröffentlichung mit derselben Broker-Protokollversion bleibt nutzbar. Verwendet die installierte Tray-Veröffentlichung eine andere, weist der Broker ihre Anfragen zurück, sodass Statusabfrage und Tray-Aktionen nicht funktionieren, bis eine kompatible xucRun-Tray-Veröffentlichung installiert ist.
 
 ## Release information
 

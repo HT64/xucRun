@@ -752,8 +752,14 @@ namespace
 			status = service->Connect(empty, empty, empty, empty);
 		ComPtr<ITaskFolder> folder;
 		LocalBstr folderPath(TrayTaskFolder);
+		// Autostart is optional: without the folder no Tray task is registered.
+		bool folderMissing = false;
 		if (SUCCEEDED(status))
+		{
 			status = service->GetFolder(folderPath.Get(), folder.Put());
+			folderMissing = status == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) ||
+				status == HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND);
+		}
 		ComPtr<IRegisteredTaskCollection> tasks;
 		if (SUCCEEDED(status))
 			status = folder->GetTasks(TASK_ENUM_HIDDEN, tasks.Put());
@@ -762,10 +768,13 @@ namespace
 			status = tasks->get_Count(&taskCount);
 		if (FAILED(status))
 		{
-			AppendTrayTaskFinding(L"\\xucRun", SelectAuditText(german,
-				L"The Tray task folder could not be read.",
-				L"Der Tray-Aufgabenordner konnte nicht gelesen werden."),
-				findings, german);
+			if (!folderMissing)
+			{
+				AppendTrayTaskFinding(L"\\xucRun", SelectAuditText(german,
+					L"The Tray task folder could not be read.",
+					L"Der Tray-Aufgabenordner konnte nicht gelesen werden."),
+					findings, german);
+			}
 			if (uninitialize)
 			{
 				tasks.Reset();
@@ -776,7 +785,6 @@ namespace
 			return;
 		}
 
-		LONG trayTaskCount = 0;
 		for (LONG index = 1; index <= taskCount; ++index)
 		{
 			VARIANT itemIndex;
@@ -796,18 +804,9 @@ namespace
 			{
 				continue;
 			}
-			++trayTaskCount;
 			AuditTrayTaskSecurity(task.operator->(), taskName, findings, german);
 			AuditTrayTaskDefinition(
 				task.operator->(), taskName, trayPath, findings, german);
-		}
-		if (trayTaskCount == 0)
-		{
-			AppendTrayTaskFinding(L"\\xucRun\\BrokerStatus-*",
-				SelectAuditText(german,
-					L"No Tray autostart task is registered.",
-					L"Es ist keine Tray-Autostartaufgabe registriert."),
-				findings, german);
 		}
 		if (uninitialize)
 		{

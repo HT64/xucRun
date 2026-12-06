@@ -11,7 +11,7 @@ nicht verfügbar ist oder nicht abgeschlossen werden kann. Sie überprüft die I
 entfernt die Komponenten in der erforderlichen Reihenfolge; die manuelle Entfernung muss diese
 Prüfungen ausdrücklich nachbilden.
 
-Die manuelle Entfernung löscht gespeicherte Anmeldeinformationen, Freigaben, Sicherungen,
+Die manuelle Entfernung löscht gespeicherte Anmeldedaten, Freigaben, Sicherungen,
 Protokolle und die Konfiguration unwiderruflich. Sichern Sie zuvor alles, was erhalten bleiben soll.
 
 Bereits geschriebene Windows-Ereignisse und externe Kopien werden nicht entfernt. Löschen Sie nicht
@@ -27,7 +27,7 @@ das gemeinsame Windows-Anwendungsprotokoll, nur um vorhandene xucRun-Ereignisse 
 | Deinstallationseintrag | `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\xucRun` | Rechnerweit |
 | Rechner-`PATH` | `%ProgramFiles%\xucRun` | Nur vorhanden, wenn bei der Installation ausgewählt |
 | Produktdaten | `%ProgramData%\xucRun` | Enthält Metadaten, verschlüsselte Sicherungen, Wiederherstellungsjournale und Installerprotokolle |
-| Broker-Daten | xucRun-Ziele für Anmeldeinformationen, Freigaben und Authentizitätsmarker | Über die Windows-Anmeldeinformationsverwaltung im LocalSystem-Kontext gespeichert |
+| Broker-Daten | xucRun-Ziele für Anmeldedaten, Freigaben und Authentizitätsmarker | Über die Windows-Anmeldeinformationsverwaltung im LocalSystem-Kontext gespeichert |
 | Signaturzertifikat | Normalerweise `CN=xucRun Local Signing (<COMPUTERNAME>)` | Kann in `LocalMachine\My`, `LocalMachine\Root` und `LocalMachine\TrustedPublisher` liegen; `My` enthält den privaten Schlüssel |
 | Client-Protokolle | `xucRun_YYYYMMDD.log` | Nur bei konfiguriertem `[Logging] ClientLogDirectory`; das Verzeichnis kann beliebig liegen, Umgebungsvariablen werden je Benutzerkontext aufgelöst |
 
@@ -161,7 +161,7 @@ Windows-Konto, das xucRun verwendet hat, separat auf. Löschen Sie nur Dateien i
 ### 3. Vom Broker verwaltete Geheimnisse löschen
 
 Dieser Schritt ist für die vollständige Entfernung der rechnergebundenen
-xucRun-Anmeldeinformationen und -Freigaben erforderlich:
+xucRun-Anmeldedaten und -Freigaben erforderlich:
 
 ```powershell
 & (Join-Path $programFilesDirectory 'xucRun\xucRun.exe') /clear-all
@@ -170,8 +170,8 @@ if ($LASTEXITCODE -ne 0) {
 }
 ```
 
-Bestätigen Sie die Löschung. Der Befehl löscht Anmeldeinformationen, Freigaben,
-Authentizitätsmarker und Metadaten zu Anmeldeinformationen für alle Windows-Benutzer und stoppt den
+Bestätigen Sie die Löschung. Der Befehl löscht Anmeldedaten, Freigaben,
+Authentizitätsmarker und Metadaten zu Anmeldedaten für alle Windows-Benutzer und stoppt den
 Broker.
 
 Ist der Broker deaktiviert, führen Sie zuerst `xucRun.exe /enable-service` aus und wiederholen
@@ -359,10 +359,13 @@ Prüfen Sie nach dem Ende aller xucRun-Prozesse folgende Orte:
   (Bereitstellung) und `xucRun-Signing-<32 hexadezimale Zeichen>` (Signierung);
 - `%TEMP%` des Kontos, das einen Installer gestartet hat, auf
   `xucRun-Installer-<32 hexadezimale Zeichen>.stdout.log` und die entsprechende
-  `.stderr.log`-Datei.
+  `.stderr.log`-Datei sowie auf das Diagnoseprotokoll `xucRun-Installer.log` einer fehlgeschlagenen
+  unbeaufsichtigten Installation.
 
-Diese Artefakte werden normalerweise automatisch gelöscht und sollten nur nach Abbruch oder Fehler
-vorhanden sein. Prüfen Sie vollständigen Namen und Inhalt, bevor Sie einen einzelnen Rest löschen.
+Die Verzeichnisse und Prozessprotokolle werden normalerweise automatisch gelöscht und sollten nur
+nach Abbruch oder Fehler vorhanden sein; das Diagnoseprotokoll bleibt nach einem Fehler bis zur
+nächsten unbeaufsichtigten Installation bestehen. Prüfen Sie vollständigen Namen und Inhalt, bevor
+Sie einen einzelnen Rest löschen.
 Verwenden Sie keine rekursive Wildcard-Löschung gegen `%ProgramData%`, `%TEMP%`, ein `RamDisk` oder
 ein Benutzerprofil.
 

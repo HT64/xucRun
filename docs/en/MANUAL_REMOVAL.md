@@ -349,10 +349,11 @@ After all xucRun processes have ended, inspect the following locations:
   `xucRun-Signing-<32 hexadecimal characters>` (signing) directories;
 - the `%TEMP%` directory of the account that started an installer for
   `xucRun-Installer-<32 hexadecimal characters>.stdout.log` and its corresponding `.stderr.log`
-  file.
+  file, and for the diagnostic log `xucRun-Installer.log` of a failed unattended installation.
 
-These artifacts are normally deleted automatically and should exist only after interruption or
-failure. Verify the full name and contents before deleting an individual remnant. Do not use a
+The directories and process logs are normally deleted automatically and should exist only after
+interruption or failure; the diagnostic log remains after a failure until the next unattended
+installation. Verify the full name and contents before deleting an individual remnant. Do not use a
 recursive wildcard deletion against `%ProgramData%`, `%TEMP%`, a `RamDisk`, or a user profile.
 
 ## Verification

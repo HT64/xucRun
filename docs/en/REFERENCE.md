@@ -160,7 +160,7 @@ immediately before starting it.
 
 The private desktop protects the confirmation from ordinary applications on the normal desktop.
 It cannot protect against malicious software that is already running with elevated administrator
-rights in the same logon session. Use both modes only from a trusted elevated administrator
+privileges in the same logon session. Use both modes only from a trusted elevated administrator
 session.
 
 Applications running as `LocalSystem` have extensive control over the computer. In particular,
@@ -229,7 +229,8 @@ restores demand start, and starts the service.
 ### Display runtime information
 
 `xucrun /info` shows the shared client runtime information also used by the separately
-installed optional xucRun Tray add-on: version, copyright, path, architecture, effective language
+installed optional xucRun Tray add-on: version, broker protocol version, copyright, path,
+architecture, effective language
 and loaded language DLL, signing certificate, current account including SID and elevation,
 configuration file, and client logging. The common configuration section also identifies the
 installed maintenance script. Core-specific sections add broker status, broker information
@@ -244,7 +245,8 @@ events, and stored-data counts.
 `xucrun /audit` checks security-relevant properties of the running installation and also
 identifies the verified certificate when the client signature is valid. If xucRun Tray is
 installed separately, the diagnostics also check its installed files and signatures, uninstall
-registration, and per-user autostart tasks.
+registration, and existing per-user autostart tasks. A missing autostart task is not reported as
+a deviation.
 
 The diagnostics explicitly verify the file protection, Authenticode trust, and expected signer
 of the installed `Install-xucRun.ps1` maintenance script and, when Tray is installed,
