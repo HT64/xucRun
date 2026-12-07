@@ -1,22 +1,26 @@
 # Purpose: Builds and validates xucRun on a clean Windows runner.
-# Approach: Restores and builds the x64 solution, then runs the repository validation scripts.
+# Approach: Skips documentation-only changes; otherwise builds the x64 solution and runs validation.
 name: xucRun CI
 
 on:
   push:
     branches:
       - main
+    paths-ignore:
+      - '*.md'
+      - '**/*.md'
+      - 'docs/**'
   pull_request:
     branches:
       - main
+    paths-ignore:
+      - '*.md'
+      - '**/*.md'
+      - 'docs/**'
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: xucRun-ci-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build-test-package:
