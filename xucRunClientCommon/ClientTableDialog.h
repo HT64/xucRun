@@ -15,6 +15,8 @@ namespace xucrun::table_dialog
 		std::wstring heading;
 		int preferredWidth;
 		bool abbreviateLongValues = false;
+		// Maps a cell text to the text compared when sorting; unset compares the cell text.
+		std::wstring (*sortKey)(const std::wstring&) = nullptr;
 	};
 
 	using Row = std::vector<std::wstring>;

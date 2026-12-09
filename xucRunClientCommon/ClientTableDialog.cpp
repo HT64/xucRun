@@ -91,7 +91,11 @@ namespace
 		const std::wstring empty;
 		const std::wstring& leftText = column < left.size() ? left[column] : empty;
 		const std::wstring& rightText = column < right.size() ? right[column] : empty;
-		int comparison = _wcsicmp(leftText.c_str(), rightText.c_str());
+		const auto sortKey = column < context->columns->size()
+			? (*context->columns)[column].sortKey : nullptr;
+		int comparison = sortKey
+			? sortKey(leftText).compare(sortKey(rightText))
+			: _wcsicmp(leftText.c_str(), rightText.c_str());
 		if (comparison == 0)
 			comparison = leftRow < rightRow ? -1 : leftRow > rightRow ? 1 : 0;
 		return context->sortAscending ? comparison : -comparison;

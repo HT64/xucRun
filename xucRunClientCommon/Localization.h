@@ -220,7 +220,6 @@ namespace xucrun::localization
 		AdministrativeStatusColumnOwner = IDS_ADMINISTRATIVE_STATUS_COLUMN_OWNER,
 		AdministrativeStatusColumnAccount = IDS_ADMINISTRATIVE_STATUS_COLUMN_ACCOUNT,
 		AdministrativeStatusColumnProgram = IDS_ADMINISTRATIVE_STATUS_COLUMN_PROGRAM,
-		AdministrativeStatusColumnTime = IDS_ADMINISTRATIVE_STATUS_COLUMN_TIME,
 		AdministrativeStatusTypeCredential = IDS_ADMINISTRATIVE_STATUS_TYPE_CREDENTIAL,
 		AdministrativeStatusTypeApproval = IDS_ADMINISTRATIVE_STATUS_TYPE_APPROVAL,
 		AdministrativeStatusLegend = IDS_ADMINISTRATIVE_STATUS_LEGEND,
@@ -307,6 +306,8 @@ namespace xucrun::localization
 		ShowApprovalsColumnTargetHash = IDS_SHOW_APPROVALS_COLUMN_TARGET_HASH,
 		ShowApprovalsColumnPrivilegeMode = IDS_SHOW_APPROVALS_COLUMN_PRIVILEGE_MODE,
 		ShowApprovalsColumnLifetime = IDS_SHOW_APPROVALS_COLUMN_LIFETIME,
+		ShowApprovalsColumnStored = IDS_SHOW_APPROVALS_COLUMN_STORED,
+		ShowApprovalsStored = IDS_SHOW_APPROVALS_STORED,
 		ShowApprovalsAllAccountsValue = IDS_SHOW_APPROVALS_ALL_ACCOUNTS_VALUE,
 		ShowApprovalsProgramGeneralValue = IDS_SHOW_APPROVALS_PROGRAM_GENERAL_VALUE,
 		ShowApprovalsProgramTargetValue = IDS_SHOW_APPROVALS_PROGRAM_TARGET_VALUE,
@@ -321,6 +322,16 @@ namespace xucrun::localization
 		ShowApprovalsLegend = IDS_SHOW_APPROVALS_LEGEND,
 		ShowApprovalsFilter = IDS_SHOW_APPROVALS_FILTER,
 		ShowApprovalsProgramExactValue = IDS_SHOW_APPROVALS_PROGRAM_EXACT_VALUE,
+		ShowApprovalsBindingNoneProgram = IDS_SHOW_APPROVALS_BINDING_NONE_PROGRAM,
+		ShowApprovalsBindingNoneInterpreter =
+			IDS_SHOW_APPROVALS_BINDING_NONE_INTERPRETER,
+		ShowApprovalsBindingNoneGeneral = IDS_SHOW_APPROVALS_BINDING_NONE_GENERAL,
+		ShowApprovalsBindingNoneProgramDetails =
+			IDS_SHOW_APPROVALS_BINDING_NONE_PROGRAM_DETAILS,
+		ShowApprovalsBindingNoneInterpreterDetails =
+			IDS_SHOW_APPROVALS_BINDING_NONE_INTERPRETER_DETAILS,
+		ShowApprovalsBindingNoneGeneralDetails =
+			IDS_SHOW_APPROVALS_BINDING_NONE_GENERAL_DETAILS,
 		ApprovalBindingArgumentHash = IDS_APPROVAL_BINDING_ARGUMENT_HASH,
 		ApprovalBindingWorkingDirectory = IDS_APPROVAL_BINDING_WORKING_DIRECTORY,
 		ApprovalBindingScriptPath = IDS_APPROVAL_BINDING_SCRIPT_PATH,

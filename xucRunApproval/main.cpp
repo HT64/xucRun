@@ -146,14 +146,11 @@ namespace
 			return CompareStringOrdinal(fileName.c_str(), -1,
 				candidate, -1, TRUE) == CSTR_EQUAL;
 		};
-		if (equals(L"powershell.exe") || equals(L"pwsh.exe"))
-			return InterpreterWarningType::PowerShell;
-		if (equals(L"cmd.exe") || equals(L"tcc.exe") || equals(L"tcmd.exe") ||
-			equals(L"wscript.exe") || equals(L"cscript.exe"))
-		{
-			return InterpreterWarningType::General;
-		}
-		return InterpreterWarningType::None;
+		if (!xucrun::broker::IsUniversalInterpreter(executablePath))
+			return InterpreterWarningType::None;
+		return equals(L"powershell.exe") || equals(L"pwsh.exe")
+			? InterpreterWarningType::PowerShell
+			: InterpreterWarningType::General;
 	}
 
 	bool ApplyEarlyProcessHardening()
@@ -1547,8 +1544,9 @@ namespace
 					: context->decision->programScope ==
 						xucrun::broker::ApprovalProgramScope::ExactInvocation
 						? ApprovalExactInvocation : ApprovalTargetProgram
-				: showInterpreterWarning
-					? ApprovalExactInvocation : ApprovalTargetProgram;
+				// A target-program approval also covers later invocations with other
+				// arguments, even when it was stored for an invocation without any.
+				: ApprovalExactInvocation;
 			SendMessageW(GetDlgItem(dialog, initialProgramControl),
 				BM_SETCHECK, BST_CHECKED, 0);
 			const int initialAccountControl = context->restoreSelection &&

@@ -4,6 +4,8 @@
 #include "BrokerContracts.h"
 #include "BrokerSerialization.h"
 
+#include <Windows.h>
+
 #include <algorithm>
 
 namespace
@@ -155,6 +157,22 @@ namespace xucrun::broker
 			text.push_back(Digits[code & 0x0f]);
 		}
 		return text;
+	}
+
+	bool IsUniversalInterpreter(const std::wstring& executablePath) noexcept
+	{
+		const std::size_t separator = executablePath.find_last_of(L"\\/");
+		const wchar_t* fileName = separator == std::wstring::npos
+			? executablePath.c_str() : executablePath.c_str() + separator + 1;
+		for (const wchar_t* candidate : {
+			L"cmd.exe", L"powershell.exe", L"pwsh.exe", L"tcc.exe", L"tcmd.exe",
+			L"wscript.exe", L"cscript.exe", L"mshta.exe",
+			L"bash.exe", L"sh.exe", L"wsl.exe" })
+		{
+			if (CompareStringOrdinal(fileName, -1, candidate, -1, TRUE) == CSTR_EQUAL)
+				return true;
+		}
+		return false;
 	}
 
 	// Creates a start request from the contract fields supplied by the caller.

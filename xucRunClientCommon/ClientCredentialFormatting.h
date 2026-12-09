@@ -30,6 +30,18 @@ namespace xucrun::credential_formatting
 	// Configuration-state refusals carry a transport error value that would mislead the user.
 	bool ShouldShowBrokerFailureErrorCode(broker::ApprovalFailureReason reason);
 	std::wstring FormatCredentialTimestamp(ULONGLONG timestamp);
+	// Reorders a FormatCredentialTimestamp value so that text comparison is chronological.
+	// Any other text, such as the not-available value, yields an empty key.
+	inline std::wstring GetCredentialTimestampSortKey(const std::wstring& formatted)
+	{
+		if (formatted.size() != 19 || formatted[2] != L'.' || formatted[5] != L'.' ||
+			formatted[10] != L' ')
+		{
+			return {};
+		}
+		return formatted.substr(6, 4) + formatted.substr(3, 2) +
+			formatted.substr(0, 2) + formatted.substr(10);
+	}
 	std::wstring FormatAccountWithAdministratorMembership(
 		const std::wstring& account,
 		account_identity::AdministratorMembership membership);
@@ -41,6 +53,14 @@ namespace xucrun::credential_formatting
 	std::wstring FormatBrokerApprovalScope(
 		const approval::BrokerApprovalValue& approval);
 	std::wstring FormatExactInvocationBinding(
+		const approval::BrokerApprovalValue& approval,
+		const std::wstring& separator);
+	// Describes the invocation binding of a stored approval. An approval without an exact
+	// binding states what it leaves unbound and names universal interpreters as broad.
+	std::wstring FormatInvocationBindingSummary(
+		const approval::BrokerApprovalValue& approval,
+		const std::wstring& separator);
+	std::wstring FormatInvocationBindingDetails(
 		const approval::BrokerApprovalValue& approval,
 		const std::wstring& separator);
 }

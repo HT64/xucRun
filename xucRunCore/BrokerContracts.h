@@ -1025,6 +1025,9 @@ namespace xucrun::broker
 	// Renders every unsafe approval display character as \uXXXX so text taken from the
 	// file system, a certificate, or account management cannot alter the dialog layout.
 	std::wstring EscapeApprovalDisplayText(const std::wstring& value);
+	// Recognizes shells and script hosts by file name. A reusable approval that does not
+	// bind the exact invocation lets them run any command or script.
+	bool IsUniversalInterpreter(const std::wstring& executablePath) noexcept;
 	ContractValidationError ValidateLaunchRequest(const LaunchRequest& request) noexcept;
 	ResultValidationError ValidateLaunchResult(const LaunchResult& result) noexcept;
 	ContractValidationError ValidateSystemLaunchRequest(

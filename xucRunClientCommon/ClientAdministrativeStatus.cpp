@@ -65,7 +65,7 @@ namespace xucrun::administrative_status
 		constexpr std::size_t ScopeColumn = 3;
 		constexpr std::size_t TargetColumn = 4;
 		constexpr std::size_t BindingColumn = 5;
-		constexpr std::size_t TimeColumn = 6;
+		constexpr std::size_t StoredColumn = 6;
 
 		std::wstring ResolveOwnerName(const std::wstring& ownerSid)
 		{
@@ -165,7 +165,10 @@ namespace xucrun::administrative_status
 				{ localization::GetText(
 					localization::TextId::ShowApprovalsColumnInvocationBinding), 300 },
 				{ localization::GetText(
-					localization::TextId::AdministrativeStatusColumnTime), 125 },
+					localization::TextId::ShowApprovalsColumnStored), 125, false,
+					credential_formatting::GetCredentialTimestampSortKey },
+				{ localization::GetText(
+					localization::TextId::ShowApprovalsColumnLifetime), 125 },
 				{ localization::GetText(
 					localization::TextId::ShowApprovalsColumnPrivilegeMode), 100 }
 			};
@@ -226,7 +229,7 @@ namespace xucrun::administrative_status
 						L"", L"",
 						credential_formatting::FormatCredentialTimestamp(
 							credential->lastWritten),
-						L"", credential->accountSid, L""
+						L"", L"", credential->accountSid, L""
 					};
 					table_dialog::Row row = detailsRow;
 					row.resize(view.columns.size());
@@ -257,8 +260,6 @@ namespace xucrun::administrative_status
 										AdministratorMembership::Unknown);
 					const bool general = approvalValue->programScope ==
 						approval::BrokerApprovalProgramScope::General;
-					const bool exact = approvalValue->programScope ==
-						approval::BrokerApprovalProgramScope::ExactInvocation;
 					broker::AdministrativeDeleteRequest deleteRequest;
 					deleteRequest.kind = broker::AdministrativeDeleteKind::Approval;
 					deleteRequest.ownerUserSid = ownerSid;
@@ -269,10 +270,10 @@ namespace xucrun::administrative_status
 							account,
 						credential_formatting::FormatBrokerApprovalScope(*approvalValue),
 						general ? L"" : approvalValue->targetPath,
-						exact
-							? credential_formatting::FormatExactInvocationBinding(
-								*approvalValue, L"\n")
-							: L"",
+						credential_formatting::FormatInvocationBindingDetails(
+							*approvalValue, L"\n"),
+						credential_formatting::FormatCredentialTimestamp(
+							approvalValue->createdAt),
 						FormatApprovalLifetime(*approvalValue),
 						localization::GetText(approvalValue->elevationMode == 0
 							? localization::TextId::
@@ -285,6 +286,9 @@ namespace xucrun::administrative_status
 					};
 					table_dialog::Row row = detailsRow;
 					row.resize(view.columns.size());
+					row[BindingColumn] =
+						credential_formatting::FormatInvocationBindingSummary(
+							*approvalValue, L"\n");
 					records.push_back({ std::move(row), std::move(detailsRow),
 						std::move(deleteRequest) });
 				}
@@ -358,13 +362,13 @@ namespace xucrun::administrative_status
 				{
 					if (!view.detailsRows[rowIndex][column].empty())
 					{
-						const std::wstring heading = column == TimeColumn
-							? localization::GetText(
-								view.detailsRows[rowIndex][TypeColumn] ==
+						// Credentials keep their own label in the text output.
+						const std::wstring heading = column == StoredColumn &&
+							view.detailsRows[rowIndex][TypeColumn] ==
 								localization::GetText(localization::TextId::
 									AdministrativeStatusTypeCredential)
-								? localization::TextId::ShowCredentialsColumnStored
-								: localization::TextId::ShowApprovalsColumnLifetime)
+							? localization::GetText(
+								localization::TextId::ShowCredentialsColumnStored)
 							: view.detailsColumns[column].heading;
 						output += heading + L": " +
 							view.detailsRows[rowIndex][column] + L"\n";

@@ -38,6 +38,8 @@ namespace xucrun::approval_management
 		{
 			return documentation_names::DisplayAccount(accountName);
 		}
+
+		constexpr std::size_t InvocationBindingColumn = 3;
 	}
 
 	int ResetBrokerApprovals(const std::wstring& specificUser)
@@ -326,8 +328,6 @@ namespace xucrun::approval_management
 				}
 				const bool general = approvalValue.programScope ==
 					approval::BrokerApprovalProgramScope::General;
-				const bool exact = approvalValue.programScope ==
-					approval::BrokerApprovalProgramScope::ExactInvocation;
 				output += localization::Format(
 					localization::TextId::ShowApprovalsScope,
 					{ credential_formatting::FormatBrokerApprovalScope(approvalValue) });
@@ -337,14 +337,15 @@ namespace xucrun::approval_management
 						localization::TextId::ShowApprovalsTarget,
 						{ approvalValue.targetPath });
 				}
-				if (exact)
-				{
-					output += localization::Format(
-						localization::TextId::ShowApprovalsInvocationBinding,
-						{ L"        " +
-							credential_formatting::FormatExactInvocationBinding(
-								approvalValue, L"\n        ") });
-				}
+				output += localization::Format(
+					localization::TextId::ShowApprovalsInvocationBinding,
+					{ L"        " +
+						credential_formatting::FormatInvocationBindingDetails(
+							approvalValue, L"\n        ") });
+				output += localization::Format(
+					localization::TextId::ShowApprovalsStored,
+					{ credential_formatting::FormatCredentialTimestamp(
+						approvalValue.createdAt) });
 				if (approvalValue.lifetime == approval::BrokerApprovalLifetime::Forever)
 					output += localization::GetText(
 						localization::TextId::ShowApprovalsLifetimeForever);
@@ -399,6 +400,9 @@ namespace xucrun::approval_management
 				{ localization::GetText(
 					localization::TextId::ShowApprovalsColumnInvocationBinding), 320 },
 				{ localization::GetText(
+					localization::TextId::ShowApprovalsColumnStored), 125, false,
+					credential_formatting::GetCredentialTimestampSortKey },
+				{ localization::GetText(
 					localization::TextId::ShowApprovalsColumnLifetime), 130 },
 				{ localization::GetText(
 					localization::TextId::ShowApprovalsColumnPrivilegeMode), 110 }
@@ -428,8 +432,6 @@ namespace xucrun::approval_management
 					});
 				const bool general = approvalValue.programScope ==
 					approval::BrokerApprovalProgramScope::General;
-				const bool exact = approvalValue.programScope ==
-					approval::BrokerApprovalProgramScope::ExactInvocation;
 				std::wstring lifetime;
 				if (approvalValue.lifetime == approval::BrokerApprovalLifetime::Forever)
 				{
@@ -460,16 +462,19 @@ namespace xucrun::approval_management
 										credential->username))),
 					credential_formatting::FormatBrokerApprovalScope(approvalValue),
 					general ? L"" : approvalValue.targetPath,
-					exact
-						? credential_formatting::FormatExactInvocationBinding(
-							approvalValue, L"\n")
-						: L"",
+					credential_formatting::FormatInvocationBindingSummary(
+						approvalValue, L"\n"),
+					credential_formatting::FormatCredentialTimestamp(
+						approvalValue.createdAt),
 					std::move(lifetime),
 					localization::GetText(approvalValue.elevationMode == 0
 						? localization::TextId::ShowApprovalsPrivilegeUnchangedValue
 						: localization::TextId::ShowApprovalsPrivilegeElevatedValue)
 				};
 				rows.push_back(row);
+				row[InvocationBindingColumn] =
+					credential_formatting::FormatInvocationBindingDetails(
+						approvalValue, L"\n");
 				row.push_back(allAccounts ? L"" : approvalValue.targetAccountSid);
 				row.push_back(
 					general ? L"" : targets::BytesToUpperHex(approvalValue.targetHash)

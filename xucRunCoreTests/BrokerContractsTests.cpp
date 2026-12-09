@@ -13,6 +13,7 @@
 #include "SecureDesktopHost.h"
 #include "SensitiveString.h"
 #include "TargetNaming.h"
+#include "../xucRunClientCommon/ClientCredentialFormatting.h"
 #include "../xucRunClientCommon/ClientLocalAccountSelectionDialog.h"
 
 #include <Windows.h>
@@ -707,6 +708,43 @@ namespace
 				L"evil\\u202Etxt.exe")
 		{
 			std::cerr << "approval display escaping failed\n";
+			failures++;
+		}
+	}
+
+	void ExpectUniversalInterpreterClassification()
+	{
+		using xucrun::broker::IsUniversalInterpreter;
+		if (!IsUniversalInterpreter(L"C:\\Windows\\System32\\cmd.exe") ||
+			!IsUniversalInterpreter(L"C:/Program Files/PowerShell/7/PWSH.EXE") ||
+			!IsUniversalInterpreter(L"cscript.exe") ||
+			!IsUniversalInterpreter(L"C:\\Windows\\System32\\mshta.exe") ||
+			!IsUniversalInterpreter(L"C:\\Program Files\\Git\\bin\\bash.exe") ||
+			!IsUniversalInterpreter(L"C:\\Program Files\\Git\\bin\\sh.exe") ||
+			!IsUniversalInterpreter(L"C:\\Windows\\System32\\wsl.exe") ||
+			IsUniversalInterpreter(L"C:\\Program Files\\Git\\git-bash.exe") ||
+			IsUniversalInterpreter(L"C:\\Windows\\System32\\notepad.exe") ||
+			IsUniversalInterpreter(L"C:\\Tools\\mycmd.exe") ||
+			IsUniversalInterpreter(L"C:\\Tools\\cmd.exe\\tool.exe") ||
+			IsUniversalInterpreter(L"C:\\Tools\\cmd") ||
+			IsUniversalInterpreter(L""))
+		{
+			std::cerr << "universal interpreter classification mismatch\n";
+			failures++;
+		}
+	}
+
+	void ExpectTimestampSortKeyIsChronological()
+	{
+		using xucrun::credential_formatting::GetCredentialTimestampSortKey;
+		if (GetCredentialTimestampSortKey(L"31.01.2026 23:59:59") >=
+				GetCredentialTimestampSortKey(L"01.02.2026 00:00:00") ||
+			GetCredentialTimestampSortKey(L"01.12.2026 08:00:00") >=
+				GetCredentialTimestampSortKey(L"01.01.2027 07:00:00") ||
+			!GetCredentialTimestampSortKey(L"n/a").empty() ||
+			!GetCredentialTimestampSortKey(L"").empty())
+		{
+			std::cerr << "timestamp sort key is not chronological\n";
 			failures++;
 		}
 	}
@@ -3929,6 +3967,8 @@ int main()
 	ExpectValidation("argument length", request, ContractValidationError::ArgumentsTooLong);
 
 	ExpectUnsafeApprovalArgumentsRejected();
+	ExpectUniversalInterpreterClassification();
+	ExpectTimestampSortKeyIsChronological();
 
 	request = MakeValidRequest();
 	request.workingDirectory.assign(xucrun::broker::MaximumPathLength + 1, L'x');

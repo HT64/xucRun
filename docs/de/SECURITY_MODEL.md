@@ -239,8 +239,11 @@ Pfad- und SHA-256-Identität ergänzt, aber nicht ersetzt. Als Freigabedauer ste
 Unterscheidet sich der aktuelle Start von bereits für dasselbe Zielprogramm gespeicherten
 Freigaben, zeigt der Dialog die abweichenden Bindungen und die Wirkung der neuen Auswahl.
 Bestehende engere oder weiterreichende Freigaben werden nicht automatisch gelöscht;
-`/showapprovals` bleibt die vollständige Verwaltungsansicht. Argumente werden nicht im Klartext
-rekonstruiert oder angezeigt.
+`/showapprovals` bleibt die vollständige Verwaltungsansicht. Eine vorhandene Freigabe mit gleichem
+Umfang und gleichem Zielkonto, aber anderem Startmodus wird dagegen durch die neue Auswahl ersetzt;
+der Dialog weist darauf hin. Bei gleichem Umfang und Zielkonto kann für ein Programm deshalb
+entweder der Start mit oder der Start ohne Rechteerhöhung gespeichert sein, nicht beides. Argumente
+werden nicht im Klartext rekonstruiert oder angezeigt.
 
 Eine einmalige Freigabe gilt ausschließlich für den aktuell angezeigten Start. Eine
 wiederverwendbare Freigabe kann an ein bestimmtes Programm oder an alle Programme sowie an ein
@@ -265,14 +268,22 @@ verborgen gestartet wird. Schon eine Änderung dieser Werte erfordert dann eine 
 Argumente werden dabei nicht im Klartext gespeichert, sondern nur durch ihren SHA-256-Hash
 gebunden.
 
+Für eine wiederverwendbare Freigabe ist bei jedem Programm „Genau dieser Aufruf“ vorausgewählt.
+Eine Freigabe „Nur für dieses Zielprogramm“ bindet die Argumente nicht und deckt deshalb auch
+spätere Aufrufe mit anderen Argumenten ab, selbst wenn sie für einen Aufruf ohne Argumente
+gespeichert wurde. Das gebundene Arbeitsverzeichnis ist das Verzeichnis, aus dem xucRun aufgerufen
+wird. Wer dasselbe Programm mit wechselnden Argumenten oder aus wechselnden Verzeichnissen ohne
+erneute Freigabeentscheidung starten möchte, kann stattdessen bewusst „Nur für dieses Zielprogramm“
+wählen.
+
 Eine Freigabe begrenzt nicht die Fähigkeiten des gestarteten Programms. Allgemeine oder dauerhafte
 Freigaben für universelle Interpreter wie `cmd.exe`, PowerShell oder `wscript.exe` sind deshalb
 besonders weitreichend.
 
-Bei `cmd.exe`, `powershell.exe`, `pwsh.exe`, TCC und Windows Script Host weist der Freigabedialog
-deshalb auf die weiterreichenden Fähigkeiten des Interpreters hin. Eine normale
-Programmfreigabe bindet die angezeigten Argumente nicht. Deshalb ist bei diesen Shells und
-Interpretern für eine wiederverwendbare Freigabe „Genau dieser Aufruf“ vorausgewählt.
+Bei `cmd.exe`, `powershell.exe`, `pwsh.exe`, TCC, Windows Script Host, `mshta.exe`, Bash
+(`bash.exe`, `sh.exe`) und WSL (`wsl.exe`) weist der Freigabedialog deshalb zusätzlich auf die
+weiterreichenden Fähigkeiten des Interpreters hin. xucRun erkennt diese Programme am Dateinamen;
+Programme mit anderem Dateinamen, etwa `git-bash.exe`, gehören nicht dazu.
 
 Wird eine wiederverwendbare Freigabe für einen dieser Interpreter dennoch auf „Nur für dieses
 Zielprogramm“ oder „Für alle Programme“ geändert, verlangt xucRun auf dem geschützten Desktop eine
@@ -280,7 +291,8 @@ zweite ausdrückliche Bestätigung. Sie erklärt, dass Argumente, Skriptpfade un
 Teil der gespeicherten Freigabe sind und später andere Befehle oder neue beziehungsweise veränderte
 Skripte ohne erneuten xucRun-Freigabedialog gestartet werden können. „Zurück zur Auswahl“ ist die
 Vorgabe. Eine bewusst gespeicherte weitreichende Freigabe behält diese Wirkung, wenn sie auf einen
-späteren Aufruf passt.
+späteren Aufruf passt. `/showapprovals` kennzeichnet eine solche Freigabe in der Spalte
+„Aufrufbindung“ als weitreichend.
 
 ![Bestätigung vor dem Speichern einer weitreichenden Interpreterfreigabe](images/broad-interpreter-approval-confirmation.png)
 

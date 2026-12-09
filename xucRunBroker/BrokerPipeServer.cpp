@@ -422,24 +422,6 @@ namespace
 			pending.directScriptSignatureDetails;
 	}
 
-	bool IsUniversalInterpreter(const std::wstring& executablePath)
-	{
-		const std::size_t separator = executablePath.find_last_of(L"\\/");
-		const std::wstring fileName = separator == std::wstring::npos
-			? executablePath : executablePath.substr(separator + 1);
-		for (const wchar_t* candidate : {
-			L"cmd.exe", L"powershell.exe", L"pwsh.exe", L"tcc.exe", L"tcmd.exe",
-			L"wscript.exe", L"cscript.exe" })
-		{
-			if (CompareStringOrdinal(
-				fileName.c_str(), -1, candidate, -1, TRUE) == CSTR_EQUAL)
-			{
-				return true;
-			}
-		}
-		return false;
-	}
-
 	bool RequiresBroadInterpreterApprovalConfirmation(
 		const PendingApprovalChallenge& pending,
 		const xucrun::broker::ApprovalHelperDecisionRequest& request)
@@ -448,7 +430,7 @@ namespace
 			request.persistence != xucrun::broker::ApprovalPersistence::Once &&
 			request.programScope !=
 				xucrun::broker::ApprovalProgramScope::ExactInvocation &&
-			IsUniversalInterpreter(pending.executablePath);
+			xucrun::broker::IsUniversalInterpreter(pending.executablePath);
 	}
 
 	std::shared_ptr<void> OwnHandle(HANDLE handle)
@@ -3160,6 +3142,9 @@ namespace
 		if (RequiresBroadInterpreterApprovalConfirmation(pending, request))
 			return false;
 		request.persistence = xucrun::broker::ApprovalPersistence::Forever;
+		pending.executablePath = L"C:\\Windows\\System32\\wsl.exe";
+		if (!RequiresBroadInterpreterApprovalConfirmation(pending, request))
+			return false;
 		pending.executablePath = L"C:\\Windows\\System32\\notepad.exe";
 		return !RequiresBroadInterpreterApprovalConfirmation(pending, request);
 	}

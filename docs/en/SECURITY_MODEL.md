@@ -225,7 +225,10 @@ and SHA-256 identity. The available approval durations are:
 If the current launch differs from approvals already stored for the same target program, the
 dialog shows the differing bindings and the effect of the new choice. Existing narrower or
 broader approvals are not deleted automatically; `/showapprovals` remains the complete management
-view. Plain-text arguments are not reconstructed or displayed.
+view. An existing approval with the same scope and target account but a different start mode is
+instead replaced by the new choice; the dialog points this out. For the same scope and target
+account, a program can therefore have either the elevated or the non-elevated start stored, not
+both. Plain-text arguments are not reconstructed or displayed.
 
 A one-time approval applies only to the currently displayed launch. A reusable approval can be
 bound to one program or all programs and to one target account or all stored accounts of the
@@ -247,21 +250,29 @@ arguments, the working directory, and whether the program is started visibly or 
 to these values then requires a new approval. The arguments are not stored in clear text; only
 their SHA-256 hash is retained as the binding.
 
+For a reusable approval, "Exactly this invocation" is preselected for every program. An approval
+"Only for this target program" does not bind the arguments and therefore also covers later
+invocations with different arguments, even if it was stored for an invocation without arguments.
+The bound working directory is the directory from which xucRun is invoked. To start the same
+program with varying arguments or from varying directories without another approval decision, you
+can deliberately select "Only for this target program" instead.
+
 An approval does not restrict what the started program can do. General or permanent approvals for
 universal interpreters such as `cmd.exe`, PowerShell, or `wscript.exe` are therefore particularly
 powerful.
 
-For `cmd.exe`, `powershell.exe`, `pwsh.exe`, TCC, and Windows Script Host, the approval dialog
-therefore warns about the interpreter's broader capabilities. A normal program approval does not
-bind the displayed arguments. Therefore, "Exactly this invocation" is preselected for reusable
-approvals involving these shells and interpreters.
+For `cmd.exe`, `powershell.exe`, `pwsh.exe`, TCC, Windows Script Host, `mshta.exe`, Bash
+(`bash.exe`, `sh.exe`), and WSL (`wsl.exe`), the approval dialog therefore additionally warns
+about the interpreter's broader capabilities. xucRun recognizes these programs by file name;
+programs with a different file name, such as `git-bash.exe`, are not included.
 
 If a reusable approval for one of these interpreters is nevertheless changed to "Only for this
 target program" or "For all programs," xucRun requires a second explicit confirmation on the
 protected desktop. It explains that arguments, script paths, and script contents are not part of
 the stored approval and that different commands or new or modified scripts can later start without
 another xucRun approval dialog. Returning to the selection is the default. An intentionally stored
-broad approval retains this broad effect when it matches a later invocation.
+broad approval retains this broad effect when it matches a later invocation. `/showapprovals`
+marks such an approval as broad in the invocation binding column.
 
 ![Confirmation before storing a broad interpreter approval](images/broad-interpreter-approval-confirmation.png)
 

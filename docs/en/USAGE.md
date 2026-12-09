@@ -330,6 +330,11 @@ it requires administrator privileges, assumes that xucRun is installed under
 launch under an account that is a member of the local Administrators group through
 `/user-elevated`.
 
+Each entry passes the clicked file or folder as the target program or as an argument. A reusable
+"Exactly this invocation" approval therefore applies only to that one object. For the entries that
+start `mmc.exe`, `regedit.exe`, `control.exe`, or `explorer.exe`, "Only for this target program"
+would instead include every other file and folder.
+
 These entries use the classic Win32 Explorer context-menu registration under
 `Software\Classes\...\shell`. In the standard compact context menu on Windows 11, they normally
 appear under **Show more options**. When the classic context menu is used instead, they appear
@@ -371,6 +376,16 @@ The second command closes the current Total Commander instance and then invokes 
 For a standard-user account switch, xucRun credentials must be stored for at least one account
 that is a member of the local Administrators group. If several matching accounts are available,
 the account selection dialog is shown. Any required Windows UAC prompt must be confirmed.
+
+The invocation passes the current paths of both panels to Total Commander as arguments. A reusable
+"Exactly this invocation" approval, which the approval dialog preselects, therefore matches only
+while both panels show the same directories. To start from any directory without another approval
+decision, deliberately select "Only for this target program" instead; that approval then covers
+every invocation of Total Commander with any arguments. For the following commands, the target
+program of the outer xucRun invocation is the intermediate `cmd.exe`, whose command text also
+contains the panel paths. There, the same selection is a broad interpreter approval, which xucRun
+[requires you to confirm separately](SECURITY_MODEL.md#invocation-and-script-binding) and which
+covers every invocation of `cmd.exe` under that account and start mode.
 
 The following command starts a new Total Commander instance as `LocalSystem`, Windows' built-in
 service account with extensive control over the computer. It preserves the left path, right path,
@@ -463,11 +478,28 @@ are neither displayed nor returned to the normal xucRun client, `xucRun.exe`. Th
 approval scopes and their precise effects are described under
 [Approval dialog, duration, and scope](SECURITY_MODEL.md#approval-dialog-duration-and-scope).
 
+The invocation binding column shows what an approval is tied to beyond the target program. For
+**"Exactly this invocation"**, it lists the bound argument hash, the working directory, and, when
+present, the direct script with its hash. For every other approval it shows **None**, because such
+an approval does not bind the arguments. If the target program is a universal interpreter such as
+`cmd.exe` or PowerShell, the column marks the approval as a broad interpreter approval; an approval
+for all programs is marked as a broad approval for all programs. When reviewing the list, this
+identifies the approvals that later allow different commands or scripts without another xucRun
+approval decision. The marking covers the interpreters named under
+[Invocation and script binding](SECURITY_MODEL.md#invocation-and-script-binding); xucRun does not
+recognize other programs that execute commands or scripts as interpreters.
+
+The stored column shows the date and time at which an approval was stored. Clicking the column
+heading sorts the list by that time, which helps to find old approvals. If the changed program hash
+is adopted for an existing approval after a program update, its date remains unchanged.
+
 In the approval view, double-clicking a row or choosing **Show details...** from its context menu
-opens all applicable nonempty fields in a read-only, selectable view for copying. The details
-include the target program's complete SHA-256 hash when present. For approvals tied to a specific
-target account, they also show its SID so that the account can be identified unambiguously. An
-approval for all target accounts has no single target account SID, so that field is omitted.
+opens all applicable nonempty fields in a read-only, selectable view for copying. For an approval
+without invocation binding, the details state which parts of an invocation are not part of the
+approval. They also include the target program's complete SHA-256 hash when present. For approvals
+tied to a specific target account, they show its SID so that the account can be identified
+unambiguously. An approval for all target accounts has no single target account SID, so that field
+is omitted.
 
 In the credential view, **Show details...** provides the same copyable target account information,
 including its SID. Double-clicking a target account with approvals opens the approvals that apply
@@ -507,7 +539,9 @@ xucRun needs it.
 For a computer-wide overview, `/admin-status` displays the stored xucRun data of all Windows users
 and provides the available administrative cleanup actions. Double-clicking a row or choosing
 **Show details...** from its context menu opens the applicable nonempty credential or approval
-fields for selection and copying. The detail rules for SIDs and hashes described above also apply.
+fields for selection and copying. The invocation binding and stored columns and the detail rules
+described above, including those for SIDs and hashes, also apply. For credentials, the stored
+column shows the last update; the lifetime column applies only to approvals.
 
 ![Administrative status for all users](images/administrative-status.png)
 

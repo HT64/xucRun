@@ -231,6 +231,54 @@ namespace xucrun::credential_formatting
 		return text;
 	}
 
+	std::wstring FormatInvocationBindingSummary(
+		const approval::BrokerApprovalValue& approval,
+		const std::wstring& separator)
+	{
+		switch (approval.programScope)
+		{
+		case approval::BrokerApprovalProgramScope::ExactInvocation:
+			return FormatExactInvocationBinding(approval, separator);
+		case approval::BrokerApprovalProgramScope::General:
+			return localization::GetText(
+				localization::TextId::ShowApprovalsBindingNoneGeneral);
+		default:
+			return localization::GetText(
+				broker::IsUniversalInterpreter(approval.targetPath)
+				? localization::TextId::ShowApprovalsBindingNoneInterpreter
+				: localization::TextId::ShowApprovalsBindingNoneProgram);
+		}
+	}
+
+	std::wstring FormatInvocationBindingDetails(
+		const approval::BrokerApprovalValue& approval,
+		const std::wstring& separator)
+	{
+		std::wstring text;
+		switch (approval.programScope)
+		{
+		case approval::BrokerApprovalProgramScope::ExactInvocation:
+			return FormatExactInvocationBinding(approval, separator);
+		case approval::BrokerApprovalProgramScope::General:
+			text = localization::GetText(
+				localization::TextId::ShowApprovalsBindingNoneGeneralDetails);
+			break;
+		default:
+			text = localization::GetText(
+				broker::IsUniversalInterpreter(approval.targetPath)
+				? localization::TextId::ShowApprovalsBindingNoneInterpreterDetails
+				: localization::TextId::ShowApprovalsBindingNoneProgramDetails);
+			break;
+		}
+		for (std::size_t position = text.find(L'\n');
+			position != std::wstring::npos;
+			position = text.find(L'\n', position + separator.size()))
+		{
+			text.replace(position, 1, separator);
+		}
+		return text;
+	}
+
 	std::wstring FormatBrokerApprovalScope(
 		const approval::BrokerApprovalValue& approval)
 	{

@@ -337,6 +337,12 @@ unter `C:\Program Files\xucRun` voraus und erzwingt für jeden enthaltenen xucRu
 `/user-elevated` ausdrücklich einen erhöhten Start unter einem Konto, das Mitglied der lokalen
 Administratorengruppe ist.
 
+Jeder Eintrag übergibt die angeklickte Datei oder den angeklickten Ordner als Zielprogramm oder
+als Argument. Eine wiederverwendbare Freigabe „Genau dieser Aufruf“ gilt deshalb nur für dieses
+eine Objekt. Bei den Einträgen, die `mmc.exe`, `regedit.exe`, `control.exe` oder `explorer.exe`
+starten, würde „Nur für dieses Zielprogramm“ dagegen jede weitere Datei und jeden weiteren Ordner
+einschließen.
+
 Diese Einträge verwenden die klassische Win32-Registrierung für Explorer-Kontextmenüs unter
 `Software\Classes\...\shell`. Im standardmäßigen kompakten Kontextmenü von Windows 11 stehen sie
 normalerweise erst unter **Weitere Optionen anzeigen**. Wird stattdessen das klassische
@@ -380,6 +386,17 @@ Befehl auf. Für den Kontowechsel eines Standardbenutzers müssen in xucRun Anme
 mindestens ein Konto gespeichert sein, das Mitglied der lokalen Administratorengruppe ist. Sind
 mehrere passende Konten vorhanden, erscheint die Kontoauswahl. Eine erforderliche
 Windows-UAC-Abfrage muss bestätigt werden.
+
+Der Aufruf übergibt die aktuellen Pfade beider Panels als Argumente an Total Commander. Eine
+wiederverwendbare Freigabe „Genau dieser Aufruf“, die der Freigabedialog vorauswählt, passt deshalb
+nur, solange beide Panels dieselben Verzeichnisse zeigen. Soll der Start aus beliebigen
+Verzeichnissen ohne erneute Freigabeentscheidung möglich sein, muss stattdessen bewusst „Nur für
+dieses Zielprogramm“ gewählt werden; diese Freigabe deckt dann jeden Aufruf von Total Commander mit
+beliebigen Argumenten ab. Bei den folgenden Befehlen ist das Zielprogramm des äußeren
+xucRun-Aufrufs die zwischengeschaltete `cmd.exe`, deren Befehlstext ebenfalls die Panelpfade
+enthält. Dieselbe Auswahl ist dort eine weitreichende Interpreterfreigabe, die xucRun
+[gesondert bestätigen lässt](SECURITY_MODEL.md#bindung-an-aufruf-und-skripte) und die jeden Aufruf
+von `cmd.exe` unter diesem Konto und Startmodus abdeckt.
 
 Der folgende Befehl startet eine neue Total-Commander-Instanz als `LocalSystem`, das integrierte
 Windows-Dienstkonto mit weitreichender Kontrolle über den Rechner. Dabei bleiben der linke Pfad,
@@ -479,12 +496,31 @@ gespeicherten Kennwörter werden nicht angezeigt oder an den normalen xucRun-Cli
 übertragen. Die verfügbaren Freigabeumfänge und ihre genaue Wirkung beschreibt der Abschnitt
 [Freigabedialog, Dauer und Umfang](SECURITY_MODEL.md#freigabedialog-dauer-und-umfang).
 
+Die Spalte „Aufrufbindung“ zeigt, woran eine Freigabe über das Zielprogramm hinaus gebunden ist.
+Bei **„Genau dieser Aufruf“** nennt sie den gebundenen Argumenthash, das Arbeitsverzeichnis und
+gegebenenfalls das direkte Skript mit seinem Hash. Bei jeder anderen Freigabe steht dort
+**Keine**, weil eine solche Freigabe die Argumente nicht bindet. Ist das Zielprogramm ein
+universeller Interpreter wie `cmd.exe` oder PowerShell, kennzeichnet die Spalte die Freigabe als
+weitreichende Interpreterfreigabe; eine Freigabe für alle Programme ist als weitreichende Freigabe
+für alle Programme gekennzeichnet. Beim Durchsehen der Liste lassen sich so die Freigaben erkennen,
+die später andere Befehle oder Skripte ohne erneute xucRun-Freigabeentscheidung zulassen. Die
+Kennzeichnung erfasst die unter
+[Bindung an Aufruf und Skripte](SECURITY_MODEL.md#bindung-an-aufruf-und-skripte) genannten
+Interpreter; andere Programme, die Befehle oder Skripte ausführen, erkennt xucRun nicht als
+Interpreter.
+
+Die Spalte „Gespeichert“ nennt Datum und Uhrzeit, zu denen eine Freigabe gespeichert wurde. Ein
+Klick auf die Spaltenüberschrift sortiert die Liste nach diesem Zeitpunkt, sodass sich alte
+Freigaben auffinden lassen. Wird nach einem Programmupdate der geänderte Programmhash für eine
+vorhandene Freigabe übernommen, bleibt ihr Datum unverändert.
+
 In der Freigabenansicht öffnet ein Doppelklick auf eine Zeile oder **Details anzeigen...** in deren
 Kontextmenü alle anwendbaren, nicht leeren Felder in einer schreibgeschützten, markierbaren Ansicht
-zum Kopieren. Die Details enthalten den vollständigen SHA-256-Hash des Zielprogramms, sofern
-vorhanden. Bei einer Freigabe für ein bestimmtes Zielkonto zeigen sie außerdem dessen SID, damit
-sich das Konto eindeutig identifizieren lässt. Eine Freigabe für alle Zielkonten besitzt keine
-einzelne Zielkonto-SID; deshalb wird dieses Feld dort nicht angezeigt.
+zum Kopieren. Bei einer Freigabe ohne Aufrufbindung nennen die Details, welche Teile eines Aufrufs
+nicht Teil der Freigabe sind. Sie enthalten außerdem den vollständigen SHA-256-Hash des
+Zielprogramms, sofern vorhanden. Bei einer Freigabe für ein bestimmtes Zielkonto zeigen sie dessen
+SID, damit sich das Konto eindeutig identifizieren lässt. Eine Freigabe für alle Zielkonten besitzt
+keine einzelne Zielkonto-SID; deshalb wird dieses Feld dort nicht angezeigt.
 
 In der Anmeldedatenansicht stellt **Details anzeigen...** dieselben kopierbaren Informationen zum
 Zielkonto einschließlich seiner SID bereit. Ein Doppelklick auf ein Zielkonto mit Freigaben öffnet
@@ -526,8 +562,10 @@ xucRun ihn erneut benötigt.
 Für eine rechnerweite Übersicht zeigt `/admin-status` die gespeicherten xucRun-Daten aller
 Windows-Benutzer und stellt die verfügbaren administrativen Bereinigungsaktionen bereit. Ein
 Doppelklick auf eine Zeile oder **Details anzeigen...** in deren Kontextmenü öffnet die anwendbaren,
-nicht leeren Anmeldedaten- oder Freigabefelder zum Markieren und Kopieren. Für SIDs und Hashes
-gelten die oben beschriebenen Detailregeln.
+nicht leeren Anmeldedaten- oder Freigabefelder zum Markieren und Kopieren. Die Spalten
+„Aufrufbindung“ und „Gespeichert“ sowie die oben beschriebenen Detailregeln, auch für SIDs und
+Hashes, gelten hier ebenfalls. Bei Anmeldedaten nennt „Gespeichert“ die letzte Aktualisierung; die
+Spalte „Laufzeit“ gilt nur für Freigaben.
 
 ![Administrativer Status aller Benutzer](images/administrative-status.png)
 
