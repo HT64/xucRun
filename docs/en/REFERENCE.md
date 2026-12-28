@@ -208,8 +208,11 @@ A backup contains stored credentials, approvals, xucRun dialog security identifi
 associated metadata.
 Backups are stored separately from the active credentials and approvals under
 `%ProgramData%\xucRun\BrokerBackups`. xucRun uses Windows APIs for storage and binds the backups to
-the computer. xucRun restores them only on the same computer; they are not a portable password
-export.
+the Windows installation of this computer. xucRun restores them only in that Windows installation;
+they are not a portable password export. After Windows is reinstalled, they can no longer be
+restored even on the same computer, even if the folder was copied beforehand. Backups therefore do
+not protect against losing the Windows installation or the disk; they serve to return to an
+earlier state within the same installation.
 
 `xucrun /backup-restore:<Backup-ID>` and `xucrun /backup-delete-all` replace or delete stored
 data. After any required Windows UAC confirmation, xucRun therefore asks for confirmation in a

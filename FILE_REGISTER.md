@@ -43,8 +43,8 @@ treats that encoding as binary.
 | `docs/de/images/approvals.png` | Documentation image | German documentation screenshot showing approvals. |
 | `docs/de/images/broad-interpreter-approval-confirmation.png` | Documentation image | German documentation screenshot showing broad interpreter approval confirmation. |
 | `docs/de/images/credential-entry.png` | Documentation image | German documentation screenshot showing credential entry. |
-| `docs/de/images/credentials.png` | Documentation image | German documentation screenshot showing credentials. |
 | `docs/de/images/credential-stored.png` | Documentation image | German documentation screenshot showing credential stored. |
+| `docs/de/images/credentials.png` | Documentation image | German documentation screenshot showing credentials. |
 | `docs/de/images/cross-account-elevation-blocked.png` | Documentation image | German documentation screenshot showing cross account elevation blocked. |
 | `docs/de/images/data-backups.png` | Documentation image | German documentation screenshot showing data backups. |
 | `docs/de/images/delete-credential.png` | Documentation image | German documentation screenshot showing delete credential. |
@@ -62,9 +62,9 @@ treats that encoding as binary.
 | `docs/de/images/target-account-selection.png` | Documentation image | German documentation screenshot showing local account selection for credential capture. |
 | `docs/de/images/target-user-selection.png` | Documentation image | German documentation screenshot showing target user selection. |
 | `docs/de/images/trustedinstaller-confirmation.png` | Documentation image | German documentation screenshot showing the TrustedInstaller launch confirmation with its specific warning. |
-| `docs/de/images/uninstallation-success.png` | Documentation image | German documentation screenshot showing uninstallation success. |
 | `docs/de/images/uninstall-blocked-by-tray.png` | Documentation image | German documentation screenshot showing uninstall blocked by tray. |
 | `docs/de/images/uninstall-confirmation.png` | Documentation image | German documentation screenshot showing uninstall confirmation. |
+| `docs/de/images/uninstallation-success.png` | Documentation image | German documentation screenshot showing uninstallation success. |
 | `docs/de/INSTALLATION.md` | Documentation | Explains how users install xucRun in German. |
 | `docs/de/MANUAL_REMOVAL.md` | Documentation | Explains how users manually remove xucRun in German. |
 | `docs/de/REFERENCE.md` | Documentation | Provides the complete xucRun command and configuration reference in German. |
@@ -79,8 +79,8 @@ treats that encoding as binary.
 | `docs/en/images/approvals.png` | Documentation image | English documentation screenshot showing approvals. |
 | `docs/en/images/broad-interpreter-approval-confirmation.png` | Documentation image | English documentation screenshot showing broad interpreter approval confirmation. |
 | `docs/en/images/credential-entry.png` | Documentation image | English documentation screenshot showing credential entry. |
-| `docs/en/images/credentials.png` | Documentation image | English documentation screenshot showing credentials. |
 | `docs/en/images/credential-stored.png` | Documentation image | English documentation screenshot showing credential stored. |
+| `docs/en/images/credentials.png` | Documentation image | English documentation screenshot showing credentials. |
 | `docs/en/images/cross-account-elevation-blocked.png` | Documentation image | English documentation screenshot showing cross account elevation blocked. |
 | `docs/en/images/data-backups.png` | Documentation image | English documentation screenshot showing data backups. |
 | `docs/en/images/delete-credential.png` | Documentation image | English documentation screenshot showing delete credential. |
@@ -98,9 +98,9 @@ treats that encoding as binary.
 | `docs/en/images/target-account-selection.png` | Documentation image | English documentation screenshot showing local account selection for credential capture. |
 | `docs/en/images/target-user-selection.png` | Documentation image | English documentation screenshot showing target user selection. |
 | `docs/en/images/trustedinstaller-confirmation.png` | Documentation image | English documentation screenshot showing the TrustedInstaller launch confirmation with its specific warning. |
-| `docs/en/images/uninstallation-success.png` | Documentation image | English documentation screenshot showing uninstallation success. |
 | `docs/en/images/uninstall-blocked-by-tray.png` | Documentation image | English documentation screenshot showing uninstall blocked by tray. |
 | `docs/en/images/uninstall-confirmation.png` | Documentation image | English documentation screenshot showing uninstall confirmation. |
+| `docs/en/images/uninstallation-success.png` | Documentation image | English documentation screenshot showing uninstallation success. |
 | `docs/en/INSTALLATION.md` | Documentation | Explains how users install xucRun in English. |
 | `docs/en/MANUAL_REMOVAL.md` | Documentation | Explains how users manually remove xucRun in English. |
 | `docs/en/REFERENCE.md` | Documentation | Provides the complete xucRun command and configuration reference in English. |
@@ -170,8 +170,8 @@ treats that encoding as binary.
 | `xucRun/ClientSensitiveString.cpp` | C++ source | Implements a secure lifecycle for short-lived sensitive strings. |
 | `xucRun/ClientSensitiveString.h` | C++ header | Defines exclusive storage for short-lived sensitive strings. |
 | `xucRun/main.cpp` | C++ source | Implements the xucRun client entry point with broker integration and file logging. |
-| `xucRun/XUCRun.vcxproj` | MSBuild project | Builds the xucRun command-line client executable. |
 | `xucRun/xucRun-1024.jpg` | Project image | High-resolution xucRun application artwork. |
+| `xucRun/XUCRun.vcxproj` | MSBuild project | Builds the xucRun command-line client executable. |
 | `xucRunApproval/main.cpp` | C++ source | Implements the secure-desktop approval helper that displays and answers broker challenges. |
 | `xucRunApproval/resource.h` | C++ header | Defines resource identifiers for the xucRun approval helper. |
 | `xucRunApproval/xucRunApproval.ico` | Application icon | Windows icon used by the xucRunApproval target. |
@@ -312,8 +312,8 @@ treats that encoding as binary.
 | `xucRunCoreTests/BrokerContractsTests.cpp` | C++ source | Tests contracts, serialization, identity helpers, and sensitive storage primitives. |
 | `xucRunCoreTests/DocumentationNameMappingTests.cpp` | C++ source | Tests strict loading and reversible account mappings for documentation screenshots. |
 | `xucRunCoreTests/xucRunCoreTests.vcxproj` | MSBuild project | Builds unit tests for the shared xucRun library. |
-| `xucRunInstaller/Installer.rc` | Windows resource script | Embeds the xucRun package and version metadata into Installer.exe. |
 | `xucRunInstaller/Installer-Gui.ps1` | PowerShell script | Displays the bilingual graphical xucRun installation workflow. |
+| `xucRunInstaller/Installer.rc` | Windows resource script | Embeds the xucRun package and version metadata into Installer.exe. |
 | `xucRunInstaller/main.cpp` | C++ source | Extracts the embedded xucRun package securely and launches its graphical installer. |
 | `xucRunInstaller/resource.h` | C++ header | Defines resource identifiers for the xucRun bootstrap installer. |
 | `xucRunInstaller/xucRunInstaller.vcxproj` | MSBuild project | Builds the self-contained xucRun bootstrap installer. |

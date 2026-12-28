@@ -12,9 +12,13 @@ local signing certificate, signs the supplied package, installs xucRun, and
 verifies files, metadata, signatures, broker authorization, registry entries,
 language, system PATH, the absence of staging remnants, and the client
 information command. It repeats the
-installation to test update behavior and legal-file migration, verifies that an installed Tray add-on
-blocks removal and that this failure without dialogs writes a diagnostic log,
-then uninstalls and confirms that product data and the test
+installation to test update behavior and legal-file migration. With a stand-in
+Tray add-on whose installer is first unsigned and then signed with the test
+certificate, it verifies that an unverifiable Tray installer blocks removal
+and that this failure without dialogs writes a diagnostic log, that a failing
+Tray removal leaves the installation intact, and that the uninstall otherwise
+removes the Tray add-on first. It
+then confirms that product data and the test
 certificate are gone. Best-effort cleanup runs after success or failure.
 
 .PARAMETER PackageDirectory
@@ -426,6 +430,7 @@ function Invoke-BestEffortCleanup {
     foreach ($path in @(
         $eventSourcePath,
         $uninstallRegistryPath,
+        $trayUninstallRegistryPath,
         $brokerStoreDirectory,
         $installDirectory
     )) {
@@ -559,9 +564,26 @@ try {
         [System.ServiceProcess.ServiceControllerStatus]::Running) `
         'Repair installation did not restore the previously running broker service.'
 
+    # A stand-in for the Tray machine installer: it accepts only the unattended
+    # uninstall call, fails while the marker file exists, and otherwise removes
+    # the stand-in Tray file, its uninstall entry, and itself.
     $installedTray = Join-Path $installDirectory 'xucRunTray.exe'
+    $installedTrayInstaller = Join-Path $installDirectory 'Install-xucRunTray.ps1'
+    $trayRemovalFailureMarker = Join-Path $installDirectory 'TrayRemovalFails.txt'
     Set-Content -LiteralPath $installedTray -Encoding Ascii -Value 'test'
+    Set-Content -LiteralPath $installedTrayInstaller -Encoding Ascii -Value @(
+        'param([switch]$Uninstall, [switch]$NoSuccessDialog)'
+        '$ErrorActionPreference = ''Stop'''
+        'if (-not $Uninstall -or -not $NoSuccessDialog) { exit 2 }'
+        '$directory = Split-Path -Parent $PSCommandPath'
+        'if (Test-Path -LiteralPath (Join-Path $directory ''TrayRemovalFails.txt'')) { exit 1 }'
+        'Remove-Item -LiteralPath (Join-Path $directory ''xucRunTray.exe'') -Force'
+        ('Remove-Item -LiteralPath ''' + $trayUninstallRegistryPath + ''' -Recurse -Force')
+        'Remove-Item -LiteralPath $PSCommandPath -Force'
+    )
     New-Item -Path $trayUninstallRegistryPath -Force | Out-Null
+    New-ItemProperty -Path $trayUninstallRegistryPath -Name QuietUninstallString `
+        -PropertyType String -Value 'registered' -Force | Out-Null
     $uninstallLogDirectory = Join-Path $brokerStoreDirectory 'InstallerLogs'
     $uninstallLogCount = @(Get-ChildItem -LiteralPath $uninstallLogDirectory `
         -Filter 'xucRun-Uninstall-*.log' -ErrorAction SilentlyContinue).Count
@@ -572,16 +594,11 @@ try {
     catch {
         $trayBlockedUninstall = $_
     }
-    finally {
-        Remove-Item -LiteralPath $installedTray -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $trayUninstallRegistryPath -Recurse -Force `
-            -ErrorAction SilentlyContinue
-    }
     Assert-Condition ($null -ne $trayBlockedUninstall) `
-        'Uninstall was not blocked while the optional Tray add-on was installed.'
+        'Uninstall was not blocked by a Tray add-on whose installer is unsigned.'
     Assert-Condition (
         $trayBlockedUninstall.Exception.Message -match
-        'xucRun Tray (ist noch|is still) installed') `
+        'xucRun Tray (ist noch installiert|is still installed)') `
         'Blocked uninstall did not explain that xucRun Tray must be removed first.'
     Assert-Condition (
         @(Get-ChildItem -LiteralPath $uninstallLogDirectory `
@@ -590,8 +607,34 @@ try {
         'A failed uninstall without dialogs did not write its diagnostic log.'
     Assert-InstalledState
 
+    $traySignature = Set-AuthenticodeSignature -FilePath $installedTrayInstaller `
+        -Certificate (Get-Item -LiteralPath (
+            "Cert:\LocalMachine\My\$createdCertificateThumbprint")) `
+        -HashAlgorithm SHA256
+    Assert-Condition (
+        $traySignature.Status -eq [Management.Automation.SignatureStatus]::Valid) `
+        "The stand-in Tray installer could not be signed: $($traySignature.Status)"
+    Set-Content -LiteralPath $trayRemovalFailureMarker -Encoding Ascii -Value 'fail'
+    $trayFailedUninstall = $null
+    try {
+        & $installedInstaller -Uninstall -NoSuccessDialog
+    }
+    catch {
+        $trayFailedUninstall = $_
+    }
+    Assert-Condition ($null -ne $trayFailedUninstall) `
+        'Uninstall continued although the Tray add-on could not be removed.'
+    Assert-Condition (
+        $trayFailedUninstall.Exception.Message -match
+        'xucRun Tray (konnte nicht deinstalliert werden|could not be uninstalled)') `
+        'Failed Tray removal did not explain why the uninstall stopped.'
+    Assert-InstalledState
+    Remove-Item -LiteralPath $trayRemovalFailureMarker -Force
+
     & $installedInstaller -Uninstall -NoSuccessDialog
     Wait-ServiceAbsent
+    Assert-Condition (-not (Test-Path -LiteralPath $trayUninstallRegistryPath)) `
+        'The Tray uninstall entry remains after uninstall.'
     Assert-Condition (-not (Test-Path -LiteralPath $installDirectory)) `
         'The install directory remains after uninstall.'
     Assert-Condition (-not (Test-Path -LiteralPath $uninstallRegistryPath)) `

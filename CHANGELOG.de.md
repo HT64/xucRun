@@ -8,6 +8,45 @@ aufgeführt.
 
 Die Versionskennzeichnung `0.x.x.x` ist keine Qualitätsbewertung.
 
+## [0.9.2.2] - 2026-12-28
+
+### Hinzugefügt
+
+- `/showapprovals` und `/admin-status` kennzeichnen Freigaben, die nicht an genau einen Aufruf
+  gebunden sind, in der Spalte „Aufrufbindung“. Freigaben für universelle Interpreter wie `cmd.exe`
+  oder PowerShell sowie Freigaben für alle Programme sind dort als weitreichend ausgewiesen. Die
+  Details nennen, welche Teile eines Aufrufs nicht Teil der Freigabe sind.
+- `/showapprovals` und `/admin-status` zeigen für jede Freigabe in der Spalte „Gespeichert“, wann
+  sie gespeichert wurde. Ein Klick auf die Spaltenüberschrift sortiert nach diesem Zeitpunkt.
+
+### Geändert
+
+- Im Freigabedialog ist für wiederverwendbare Freigaben jetzt bei jedem Programm „Genau dieser
+  Aufruf“ vorausgewählt, nicht mehr nur bei Shells und Interpretern. Eine Freigabe „Nur für dieses
+  Zielprogramm“ deckt auch spätere Aufrufe mit anderen Argumenten ab und bleibt als bewusste
+  Auswahl verfügbar. Bereits gespeicherte Freigaben ändern sich nicht.
+- Der Freigabedialog behandelt jetzt auch `mshta.exe`, `bash.exe`, `sh.exe` und `wsl.exe` als
+  universelle Interpreter. Er weist auf deren weiterreichende Fähigkeiten hin und verlangt die
+  zweite ausdrückliche Bestätigung, bevor eine wiederverwendbare Freigabe ohne exakte
+  Aufrufbindung gespeichert wird. `/showapprovals` und `/admin-status` kennzeichnen solche
+  Freigaben als weitreichende Interpreterfreigabe. Bereits gespeicherte Freigaben bleiben gültig.
+- `/admin-status` führt „Gespeichert“ und „Laufzeit“ als getrennte Spalten statt der gemeinsamen
+  Spalte „Zuletzt aktualisiert / Laufzeit“. Bei Anmeldedaten nennt „Gespeichert“ die letzte
+  Aktualisierung.
+- Die Deinstallation von xucRun entfernt ein installiertes xucRun Tray jetzt zuerst selbst, statt
+  mit der Aufforderung abzubrechen, xucRun Tray vorher zu deinstallieren. Bestätigung und
+  Erfolgsmeldung nennen xucRun Tray in diesem Fall zusätzlich; eine unbeaufsichtigte
+  Deinstallation, etwa über einen Paketmanager, entfernt es ohne Rückfrage. Lässt sich xucRun Tray
+  nicht entfernen, endet die Deinstallation, bevor sie Bestandteile oder gespeicherte Daten von
+  xucRun entfernt. Ein xucRun Tray vor Version 0.9.2.1 unterstützt die dafür nötige
+  unbeaufsichtigte Entfernung nicht und muss weiterhin zuerst selbst deinstalliert werden.
+
+### Behoben
+
+- Bricht die Deinstallation ab, weil Dateien von xucRun Tray ohne eigenen Deinstallationseintrag
+  vorhanden sind, zeigt die deutsche Meldung ihre Umlaute unter Windows PowerShell 5.1 wieder
+  korrekt an.
+
 ## [0.9.2.1] - 2026-12-06
 
 ### Hinzugefügt
@@ -367,6 +406,7 @@ mehr verwendet werden.
   Der grafische Installer prüft diese Voraussetzung und bietet bei Bedarf den offiziellen
   Microsoft-Download an.
 
+[0.9.2.2]: https://github.com/HT64/xucRun/releases/tag/v0.9.2.2
 [0.9.2.1]: https://github.com/HT64/xucRun/releases/tag/v0.9.2.1
 [0.9.2.0]: https://github.com/HT64/xucRun/releases/tag/v0.9.2.0
 [0.9.1.10]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.10

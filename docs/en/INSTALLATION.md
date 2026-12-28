@@ -298,6 +298,10 @@ written when possible under `%ProgramData%\xucRun\InstallerLogs`, including duri
 removal, which displays no dialog. It contains error, script, and system information, but no stored
 passwords. A later successful Core uninstall also removes these logs.
 
-Remove the optional Tray add-on before uninstalling xucRun. While it remains installed, Core
-uninstallation removes no components or stored data and instructs the user to uninstall
-**xucRun Tray** through **Installed apps** first.
+If the optional Tray add-on is installed, uninstalling xucRun removes it first: its program files,
+its autostart tasks, and its entry under **Installed apps**. The confirmation names xucRun Tray in
+that case; an unattended removal uninstalls it without asking. If xucRun Tray cannot be removed,
+uninstallation stops before it removes any xucRun component or stored data. The same applies
+when the installed Tray cannot be uninstalled automatically, for example because it comes from a
+release without unattended removal; uninstall **xucRun Tray** through **Installed apps** first in
+that case. xucRun Tray can still be uninstalled on its own at any time.

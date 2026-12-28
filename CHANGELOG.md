@@ -7,6 +7,42 @@ publication processes are not listed.
 
 The `0.x.x.x` version designation is not a quality rating.
 
+## [0.9.2.2] - 2026-12-28
+
+### Added
+
+- `/showapprovals` and `/admin-status` identify approvals that are not bound to exactly one
+  invocation in the **Invocation binding** column. Approvals for universal interpreters such as
+  `cmd.exe` or PowerShell and approvals for all programs are marked as broad. The details state
+  which parts of an invocation are not covered by the approval.
+- `/showapprovals` and `/admin-status` show when each approval was stored in the **Stored** column.
+  Clicking the column heading sorts by this time.
+
+### Changed
+
+- The approval dialog now preselects **This exact invocation** for reusable approvals for every
+  program, rather than only for shells and interpreters. An approval for **This target program
+  only** also covers later invocations with different arguments and remains available as a
+  deliberate choice. Existing stored approvals are unchanged.
+- The approval dialog now also treats `mshta.exe`, `bash.exe`, `sh.exe`, and `wsl.exe` as
+  universal interpreters. It warns about their broader capabilities and requires the second
+  explicit confirmation before storing a reusable approval without exact invocation binding.
+  `/showapprovals` and `/admin-status` mark such approvals as broad interpreter approvals.
+  Existing stored approvals remain valid.
+- `/admin-status` now uses separate **Stored** and **Lifetime** columns instead of the combined
+  **Last updated / Lifetime** column. For credentials, **Stored** shows the last update.
+- Uninstalling xucRun now removes an installed xucRun Tray first instead of stopping with an
+  instruction to uninstall xucRun Tray beforehand. The confirmation and success message also
+  mention xucRun Tray in this case; unattended removal, such as through a package manager,
+  removes it without prompting. If xucRun Tray cannot be removed, uninstallation stops before
+  removing xucRun components or stored data. An xucRun Tray version earlier than 0.9.2.1 does not
+  support the required unattended removal and must still be uninstalled separately first.
+
+### Fixed
+
+- If uninstallation stops because xucRun Tray files exist without their own uninstall entry, the
+  German message once again displays its umlauts correctly under Windows PowerShell 5.1.
+
 ## [0.9.2.1] - 2026-12-06
 
 ### Added
@@ -341,6 +377,7 @@ recommended; installers of earlier versions should no longer be used.
   The graphical installer checks this requirement and offers the official Microsoft download if
   necessary.
 
+[0.9.2.2]: https://github.com/HT64/xucRun/releases/tag/v0.9.2.2
 [0.9.2.1]: https://github.com/HT64/xucRun/releases/tag/v0.9.2.1
 [0.9.2.0]: https://github.com/HT64/xucRun/releases/tag/v0.9.2.0
 [0.9.1.10]: https://github.com/HT64/xucRun/releases/tag/v0.9.1.10

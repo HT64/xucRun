@@ -34,7 +34,14 @@ elevation prompt when it was started without them. It then verifies the
 installed broker and managed signer, optionally
 asks for confirmation, purges broker data through the service, removes files,
 registration and any installer-added PATH entry, and removes the managed local
-certificate from the relevant machine stores.
+certificate from the relevant machine stores. A registered xucRun Tray is
+uninstalled first: after the confirmation, which then names xucRun Tray as
+well, the script runs the installed Tray machine installer with -Uninstall
+-NoSuccessDialog in the same PowerShell host. It does so only if that
+installer registers an unattended uninstall command and carries a valid
+signature from the managed signer. If the Tray removal fails or leaves the
+Tray program file or its uninstall entry behind, the uninstall stops before
+any xucRun component or stored data is removed.
 
 .PARAMETER PackageDirectory
 Specifies the signed package directory for installation. The default is the
@@ -61,7 +68,8 @@ installation instead of installing a package.
 Suppresses uninstall confirmation and success or failure dialogs. This is
 intended for unattended removal and belongs only to the Uninstall parameter
 set; failures still terminate, are written to the caller, and are recorded in
-the diagnostic log when possible.
+the diagnostic log when possible. A registered xucRun Tray is then uninstalled
+without a confirmation as well.
 
 .PARAMETER NoElevation
 Fails instead of requesting administrator privileges when uninstallation is
@@ -100,9 +108,14 @@ contains a reparse point or a directory owned by another account. Program Files,
 and the Windows system directory that provides sc.exe are resolved through
 Windows known folders, never through environment variables inherited from the
 caller. Uninstallation deletes installed files, broker credentials and
-approvals, registration data, and the managed local signing certificate; it
-refuses unsafe reparse-point paths, signer mismatches, and removal while
-xucRun Tray is still installed. Uninstall failures write a diagnostic log under
+approvals, registration data, and the managed local signing certificate, and
+beforehand the program files, autostart tasks, and uninstall entry of a
+registered xucRun Tray. It refuses unsafe reparse-point paths, signer
+mismatches, and removal while an xucRun Tray remains that it cannot uninstall
+itself: Tray files without their own uninstall entry, or a registered Tray
+whose installed machine installer is missing, registers no unattended
+uninstall command, or is not validly signed by the managed signer. Uninstall
+failures write a diagnostic log under
 ProgramData\xucRun\InstallerLogs when possible, with and without
 NoSuccessDialog; a missing log directory is created already
 restricted, and an existing one that is not owned by administrators or SYSTEM
@@ -158,13 +171,16 @@ $languageDirectory = Join-Path $installDirectory 'Languages'
 $legalDirectory = Join-Path $installDirectory 'Licenses'
 $installedBroker = Join-Path $installDirectory 'xucRunBroker.exe'
 $installedClient = Join-Path $installDirectory 'xucRun.exe'
-$installedApproval = Join-Path $installDirectory 'xucRunApproval.exe'
 $installedInstaller = Join-Path $installDirectory 'Install-xucRun.ps1'
 $configurationPath = Join-Path $installDirectory 'xucRun.ini'
 $parametersPath = "HKLM:\SYSTEM\CurrentControlSet\Services\$serviceName\Parameters"
 $eventSourcePath = "HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application\$serviceName"
 $uninstallRegistryPath =
     'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\xucRun'
+$installedTray = Join-Path $installDirectory 'xucRunTray.exe'
+$installedTrayInstaller = Join-Path $installDirectory 'Install-xucRunTray.ps1'
+$trayUninstallRegistryPath =
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\xucRun Tray'
 $programDataDirectory = [Environment]::GetFolderPath(
     [Environment+SpecialFolder]::CommonApplicationData)
 if ([string]::IsNullOrWhiteSpace($programDataDirectory)) {
@@ -514,14 +530,14 @@ function Remove-InstalledSigningCertificate {
     $expectedHash = [Convert]::ToBase64String($ExpectedSha256)
     $removedCount = 0
     foreach ($storeName in @('My', 'Root', 'TrustedPublisher')) {
-        $matches = @(Get-ChildItem "Cert:\LocalMachine\$storeName" |
+        $storeCertificates = @(Get-ChildItem "Cert:\LocalMachine\$storeName" |
             Where-Object {
                 [Convert]::ToBase64String(
                     (Get-CertificateSha256 -Certificate $_)) -eq $expectedHash
             })
-        foreach ($match in $matches) {
+        foreach ($storeCertificate in $storeCertificates) {
             $certificatePath =
-                "Cert:\LocalMachine\$storeName\$($match.Thumbprint)"
+                "Cert:\LocalMachine\$storeName\$($storeCertificate.Thumbprint)"
             if ($storeName -eq 'My') {
                 Remove-Item -LiteralPath $certificatePath -DeleteKey -Force
             }
@@ -546,15 +562,20 @@ function Remove-InstalledSigningCertificate {
 }
 
 function Confirm-Uninstall {
+    param([switch]$IncludeTray)
+
     $german =
         [Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'de'
     if ($german) {
         $privateKey = 'privatem Schl' + [char]0x00FC + 'ssel'
         $trustEntries = 'Vertrauenseintr' + [char]0x00E4 + 'gen'
+        $trayEntry = if ($IncludeTray) {
+            "- das installierte xucRun Tray samt seinen Autostartaufgaben`r`n"
+        } else { '' }
         $message = @"
 Bei der Deinstallation werden unwiderruflich entfernt:
 
-- xucRun Core, Brokerdienst und Programmdateien
+$trayEntry- xucRun Core, Brokerdienst und Programmdateien
 - alle gegebenenfalls vorhandenen gespeicherten Anmeldedaten und Freigaben
 - lokale Sicherungen, Sicherheitsmerkmale und Metadaten
 - das lokale xucRun-Standardzertifikat samt $privateKey und $trustEntries
@@ -564,16 +585,19 @@ xucRun jetzt deinstallieren?
         $title = 'xucRun deinstallieren'
     }
     else {
-        $message = @'
+        $trayEntry = if ($IncludeTray) {
+            "- the installed xucRun Tray, including its autostart tasks`r`n"
+        } else { '' }
+        $message = @"
 Uninstalling permanently removes:
 
-- xucRun Core, the broker service, and program files
+$trayEntry- xucRun Core, the broker service, and program files
 - all stored credentials and approvals, if present
 - local backups, security markers, and metadata
 - the standard local xucRun certificate, including its private key and trust entries
 
 Uninstall xucRun now?
-'@
+"@
         $title = 'Uninstall xucRun'
     }
     Add-Type -AssemblyName System.Windows.Forms
@@ -585,7 +609,8 @@ function Show-UninstallSuccess {
     param(
         [Parameter(Mandatory)]
         [Security.Cryptography.X509Certificates.X509Certificate2]$Certificate,
-        [Parameter(Mandatory)][int]$RemovedCount
+        [Parameter(Mandatory)][int]$RemovedCount,
+        [switch]$TrayRemoved
     )
 
     $german =
@@ -594,6 +619,13 @@ function Show-UninstallSuccess {
         $(if ($german) { 'de-DE' } else { 'en-US' }))
     $name = $Certificate.GetNameInfo(
         [Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+    $trayEntry = if (-not $TrayRemoved) {
+        ''
+    } elseif ($german) {
+        "- xucRun Tray samt seinen Autostartaufgaben`r`n"
+    } else {
+        "- xucRun Tray, including its autostart tasks`r`n"
+    }
     if ($german) {
         $valid = 'G' + [char]0x00FC + 'ltig'
         $heading = if ($RemovedCount -gt 0) {
@@ -602,7 +634,7 @@ function Show-UninstallSuccess {
             'Das lokale xucRun-Zertifikat war bereits aus den Zertifikatspeichern entfernt.'
         }
         $message = "xucRun wurde erfolgreich deinstalliert.`r`n`r`n" +
-            "Entfernt wurden:`r`n" +
+            "Entfernt wurden:`r`n$trayEntry" +
             "- xucRun Core, Brokerdienst und Programmdateien`r`n" +
             "- alle gegebenenfalls vorhandenen gespeicherten Anmeldedaten und Freigaben`r`n" +
             "- lokale Sicherungen, Sicherheitsmerkmale und Metadaten`r`n" +
@@ -620,7 +652,7 @@ function Show-UninstallSuccess {
             'The local xucRun certificate had already been removed from the certificate stores.'
         }
         $message = "xucRun was uninstalled successfully.`r`n`r`n" +
-            "Removed:`r`n" +
+            "Removed:`r`n$trayEntry" +
             "- xucRun Core, the broker service, and program files`r`n" +
             "- all stored credentials and approvals, if present`r`n" +
             "- local backups, security markers, and metadata`r`n" +
@@ -1216,13 +1248,10 @@ function Remove-PathCompletely {
 }
 
 function Assert-NoUnregisteredTrayInstallation {
-    $trayPath = Join-Path $installDirectory 'xucRunTray.exe'
-    if (Test-Path -LiteralPath $trayPath -PathType Leaf) {
-        $trayUninstallPath =
-            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\xucRun Tray'
+    if (Test-Path -LiteralPath $installedTray -PathType Leaf) {
         $german =
             [Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'de'
-        if (Test-Path -LiteralPath $trayUninstallPath) {
+        if (Test-Path -LiteralPath $trayUninstallRegistryPath) {
             if ($german) {
                 throw "xucRun Tray ist noch installiert.`r`n`r`n" +
                     'Deinstallieren Sie zuerst xucRun Tray und starten Sie danach ' +
@@ -1234,11 +1263,85 @@ function Assert-NoUnregisteredTrayInstallation {
         if ($german) {
             throw 'xucRun Tray wurde ohne eigenen Deinstallationseintrag gefunden. ' +
                 'Entfernen Sie xucRun Tray zuerst mit dem Installer, mit dem es eingerichtet ' +
-                'wurde, oder gemäß der Anleitung zur manuellen Entfernung.'
+                'wurde, oder gem' + [char]0x00E4 + [char]0x00DF +
+                ' der Anleitung zur manuellen Entfernung.'
         }
         throw 'xucRun Tray was found without its own uninstall entry. Remove xucRun Tray ' +
             'first with the installer that set it up, or follow the manual removal guide.'
     }
+}
+
+function Get-RemovableTrayInstaller {
+    # Returns the installed Tray machine installer when the uninstall can remove
+    # a registered xucRun Tray through it, and nothing when no Tray is installed.
+    # A registered unattended uninstall command shows that the installer accepts
+    # -Uninstall -NoSuccessDialog; the command itself is never executed. Every
+    # other Tray state keeps blocking the uninstall with its existing message.
+    param([Parameter(Mandatory)][byte[]]$ExpectedSigner)
+
+    if (-not (Test-Path -LiteralPath $installedTray -PathType Leaf)) {
+        return $null
+    }
+    $removable = $false
+    if ((Test-Path -LiteralPath $trayUninstallRegistryPath) -and
+        (Test-Path -LiteralPath $installedTrayInstaller -PathType Leaf) -and
+        -not [string]::IsNullOrWhiteSpace(
+            [string](Get-Item -LiteralPath $trayUninstallRegistryPath).GetValue(
+                'QuietUninstallString', ''))) {
+        Assert-NotReparsePoint -Path $installedTrayInstaller
+        try {
+            $traySigner = Get-VerifiedSignerSha256 -Path $installedTrayInstaller
+            $removable = [Convert]::ToBase64String($traySigner) -eq
+                [Convert]::ToBase64String($ExpectedSigner)
+        }
+        catch {
+            $removable = $false
+        }
+    }
+    if (-not $removable) {
+        Assert-NoUnregisteredTrayInstallation
+        throw 'The installed xucRun Tray cannot be removed by the xucRun uninstall.'
+    }
+    return $installedTrayInstaller
+}
+
+function Uninstall-RegisteredTray {
+    # Runs the verified Tray machine installer in a separate process of the
+    # current PowerShell host, so its own checks and exit behavior apply
+    # unchanged. Nothing of xucRun has been removed when this function throws.
+    param([Parameter(Mandatory)][string]$InstallerPath)
+
+    $startInfo = New-Object Diagnostics.ProcessStartInfo
+    $startInfo.FileName = [IO.Path]::GetFullPath((Get-Process -Id $PID).Path)
+    $startInfo.Arguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass ' +
+        '-File "' + $InstallerPath + '" -Uninstall -NoSuccessDialog'
+    $startInfo.WorkingDirectory = $systemDirectory
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $process = [Diagnostics.Process]::Start($startInfo)
+    if (-not $process) {
+        throw 'The xucRun Tray uninstallation could not be started.'
+    }
+    try {
+        $process.WaitForExit()
+        $exitCode = $process.ExitCode
+    }
+    finally {
+        $process.Dispose()
+    }
+    if ($exitCode -eq 0 -and
+        -not (Test-Path -LiteralPath $installedTray) -and
+        -not (Test-Path -LiteralPath $trayUninstallRegistryPath)) {
+        return
+    }
+    if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'de') {
+        throw "xucRun Tray konnte nicht deinstalliert werden (Exitcode $exitCode).`r`n`r`n" +
+            'Von xucRun wurde nichts entfernt. Deinstallieren Sie zuerst xucRun Tray ' +
+            'und starten Sie danach die Deinstallation von xucRun erneut.'
+    }
+    throw "xucRun Tray could not be uninstalled (exit code $exitCode).`r`n`r`n" +
+        'Nothing was removed from xucRun. Uninstall xucRun Tray first and then ' +
+        'start the xucRun uninstall again.'
 }
 
 function Get-BrokerProtocolVersion {
@@ -1357,7 +1460,6 @@ function Assert-TrayCompatibleWithCorePackage {
 }
 
 function Uninstall-xucRun {
-    Assert-NoUnregisteredTrayInstallation
     if (-not (Test-Path -LiteralPath $installedBroker -PathType Leaf)) {
         throw "The installed broker is missing: $installedBroker"
     }
@@ -1376,10 +1478,17 @@ function Uninstall-xucRun {
     }
     $signerCertificate =
         (Get-AuthenticodeSignature -LiteralPath $installedBroker).SignerCertificate
+    $trayInstaller = Get-RemovableTrayInstaller -ExpectedSigner $expectedSigner
+    $trayRemoved = $null -ne $trayInstaller
 
-    if (-not $NoSuccessDialog -and -not (Confirm-Uninstall)) {
+    if (-not $NoSuccessDialog -and
+        -not (Confirm-Uninstall -IncludeTray:$trayRemoved)) {
         Write-Host 'xucRun uninstall was cancelled.'
         return $false
+    }
+    if ($trayRemoved) {
+        Uninstall-RegisteredTray -InstallerPath $trayInstaller
+        Write-Host 'xucRun Tray was uninstalled before xucRun.'
     }
 
     $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
@@ -1449,7 +1558,7 @@ function Uninstall-xucRun {
     Write-Host "The local signing certificate was removed from $removedCertificateCount store entries."
     if (-not $NoSuccessDialog) {
         Show-UninstallSuccess -Certificate $signerCertificate `
-            -RemovedCount $removedCertificateCount
+            -RemovedCount $removedCertificateCount -TrayRemoved:$trayRemoved
     }
     return $true
 }

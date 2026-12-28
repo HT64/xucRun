@@ -312,6 +312,12 @@ auch bei einer unbeaufsichtigten Entfernung, die keinen Dialog anzeigt. Es enth�
 und Systeminformationen, aber keine gespeicherten Kennwörter. Eine später erfolgreiche
 Core-Deinstallation entfernt auch diese Protokolle.
 
-Vor der xucRun-Deinstallation muss das optionale Tray-Add-on entfernt werden. Solange es
-installiert ist, entfernt die Core-Deinstallation keine Bestandteile oder gespeicherten Daten und
-fordert dazu auf, zuerst **xucRun Tray** über **Installierte Apps** zu deinstallieren.
+Ist das optionale Tray-Add-on installiert, entfernt die xucRun-Deinstallation es zuerst: seine
+Programmdateien, seine Autostartaufgaben und seinen Eintrag unter **Installierte Apps**. Die
+Bestätigung nennt xucRun Tray in diesem Fall ausdrücklich; eine unbeaufsichtigte Entfernung
+deinstalliert es ohne Rückfrage. Lässt sich xucRun Tray nicht entfernen, endet die Deinstallation,
+bevor sie Bestandteile oder gespeicherte Daten von xucRun entfernt. Dasselbe gilt, wenn das
+installierte Tray nicht automatisch deinstalliert werden kann, etwa weil es aus einer
+Veröffentlichung ohne unbeaufsichtigte Entfernung stammt; deinstallieren Sie **xucRun Tray** dann
+zuerst über **Installierte Apps**. xucRun Tray lässt sich weiterhin jederzeit einzeln
+deinstallieren.

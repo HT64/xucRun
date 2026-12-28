@@ -212,8 +212,12 @@ xucrun /backup-delete-all
 Eine Sicherung umfasst gespeicherte Anmeldedaten, Freigaben, Sicherheitsmerkmale und zugehörige
 Metadaten. Datensicherungen werden getrennt von den aktiven Anmeldedaten und Freigaben unter
 `%ProgramData%\xucRun\BrokerBackups` gespeichert. Für die Speicherung verwendet xucRun
-Windows-APIs und bindet die Datensicherungen an den Rechner. xucRun stellt sie nur auf demselben
-Rechner wieder her; sie sind kein portabler Kennwortexport.
+Windows-APIs und bindet die Datensicherungen an die Windows-Installation dieses Rechners. xucRun
+stellt sie nur in dieser Windows-Installation wieder her; sie sind kein portabler Kennwortexport.
+Nach einer Neuinstallation von Windows lassen sie sich auch auf demselben Rechner nicht mehr
+wiederherstellen, selbst wenn der Ordner zuvor kopiert wurde. Datensicherungen schützen deshalb
+nicht vor dem Verlust der Windows-Installation oder des Datenträgers; sie dienen dazu, innerhalb
+derselben Installation zu einem früheren Stand zurückzukehren.
 
 `xucrun /backup-restore:<Backup-ID>` und `xucrun /backup-delete-all` ersetzen beziehungsweise
 löschen gespeicherte Daten. Nach einer gegebenenfalls erforderlichen Windows-UAC-Bestätigung

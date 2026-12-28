@@ -4,7 +4,9 @@ Validates repository file documentation and installer runtime staging.
 
 .DESCRIPTION
 Enumerates every tracked or unignored repository file, verifies exact
-duplicate-free FILE_REGISTER.md coverage, and validates structured Purpose and
+duplicate-free FILE_REGISTER.md coverage in an order by character code without
+regard to case, which Windows PowerShell and PowerShell 7 evaluate identically,
+and validates structured Purpose and
 Approach metadata for each supported commentable format except the two
 explicitly path-bound changelog exceptions. For PowerShell it preserves the
 stronger comment-based-help contract and checks that documented parameters
@@ -99,6 +101,26 @@ param()
 
 $ErrorActionPreference = 'Stop'
 
+function Get-OrderedPaths {
+    # Orders paths by character code without regard to case. Culture-aware
+    # sorting weights punctuation such as hyphens differently in Windows
+    # PowerShell and PowerShell 7, so both would judge the same register
+    # differently. Paths that differ only in case follow their exact codes.
+    param([string[]]$Paths)
+
+    $ordered = [string[]]@($Paths)
+    [Array]::Sort($ordered, [Comparison[string]]{
+        param($left, $right)
+        $result = [string]::Compare(
+            $left, $right, [StringComparison]::OrdinalIgnoreCase)
+        if ($result -ne 0) {
+            return $result
+        }
+        return [string]::CompareOrdinal($left, $right)
+    })
+    return $ordered
+}
+
 function Get-RepositoryVisibleFiles {
     $files = @(& git -C $PSScriptRoot ls-files --cached --others `
         --exclude-standard)
@@ -108,7 +130,7 @@ function Get-RepositoryVisibleFiles {
     if ($files.Count -eq 0) {
         throw 'No tracked or unignored repository files were found.'
     }
-    return @($files | Sort-Object -CaseSensitive)
+    return @(Get-OrderedPaths -Paths $files)
 }
 
 function Assert-FileRegister {
@@ -161,9 +183,14 @@ function Assert-FileRegister {
             "Missing: $($missing -join ', '); extra: $($extra -join ', ')."
     }
 
-    $sortedPaths = @($registeredPaths | Sort-Object -CaseSensitive)
+    $sortedPaths = @(Get-OrderedPaths -Paths $registeredPaths)
     if (($registeredPaths -join "`n") -cne ($sortedPaths -join "`n")) {
-        throw 'FILE_REGISTER.md entries must use case-sensitive path order.'
+        $firstDifference = @(0..($registeredPaths.Count - 1) | Where-Object {
+            $registeredPaths[$_] -cne $sortedPaths[$_]
+        })[0]
+        throw 'FILE_REGISTER.md entries must be ordered by character code ' +
+            "without regard to case. Expected '$($sortedPaths[$firstDifference])' " +
+            "where '$($registeredPaths[$firstDifference])' is listed."
     }
 }
 
@@ -643,21 +670,30 @@ $script:installedProductState = [pscustomobject]@{
     Version = '0.9.1.8'
     InstalledAt = [DateTimeOffset]'2026-11-12T22:59:00+01:00'
 }
-$packageProductVersion = '0.9.1.8'
+# The newer package version is derived from the installed one. Written as a
+# second literal, a version change applied to this file once made both equal,
+# so that the update notice was no longer exercised.
+$installedTestVersion = [Version]$script:installedProductState.Version
+$newerTestVersion = [Version]::new(
+    $installedTestVersion.Major, $installedTestVersion.Minor,
+    $installedTestVersion.Build, $installedTestVersion.Revision + 1).ToString()
 foreach ($language in @('de', 'en')) {
     $script:language = $language
+    $repairSentence = ($texts[$language].RepairNotice -split "`r`n")[-1]
+    $updateSentence = ($texts[$language].UpdateNotice -split "`r`n")[-1]
+    if ($repairSentence -ceq $updateSentence) {
+        throw "Installer repair and update notices do not differ for '$language'."
+    }
+    $packageProductVersion = $script:installedProductState.Version
     $repairText = Get-InstallNoticeText
-    $repairTerm = if ($language -eq 'de') { 'repariert' } else { 'repaired' }
-    if (-not $repairText.Contains($repairTerm)) {
+    if (-not $repairText.EndsWith($repairSentence, [StringComparison]::Ordinal)) {
         throw "Installer repair notice is incorrect for '$language'."
     }
-    $packageProductVersion = '0.9.1.8'
+    $packageProductVersion = $newerTestVersion
     $updateText = Get-InstallNoticeText
-    $updateTerm = if ($language -eq 'de') { 'aktualisiert' } else { 'updated' }
-    if (-not $updateText.Contains($updateTerm)) {
+    if (-not $updateText.EndsWith($updateSentence, [StringComparison]::Ordinal)) {
         throw "Installer update notice is incorrect for '$language'."
     }
-    $packageProductVersion = '0.9.1.8'
 }
 $installerResources = [IO.File]::ReadAllText(
     (Join-Path $PSScriptRoot 'xucRunInstaller\Installer.rc'))
